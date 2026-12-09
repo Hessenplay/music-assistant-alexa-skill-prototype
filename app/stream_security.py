@@ -8,7 +8,7 @@ import re
 import time
 from urllib.parse import parse_qsl, quote, urlencode
 
-ALLOWED = frozenset(("flow", "pluginsource", "source", "announcement", "imageproxy"))
+ALLOWED = frozenset(("flow", "single", "pluginsource", "source", "announcement", "imageproxy"))
 TTL = 86400
 EXP = "_ma_bridge_exp"
 SIG = "_ma_bridge_sig"

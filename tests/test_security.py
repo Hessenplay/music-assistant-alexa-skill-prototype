@@ -77,6 +77,14 @@ class SecurityTests(unittest.TestCase):
                   and all(isinstance(item, ast.Constant) for item in node.elts)]
         self.assertIn(("Signature-256", "SignatureCertChainUrl", "Content-Type"), tuples)
 
+    def test_single_stream_scope(self):
+        secret = "ab" * 32
+        path, query = sign(secret, "/single/session/queue/item/player.mp3", "", now=1000)
+        self.assertEqual(verify(secret, path, query, now=1001), (path, ""))
+        self.assertIsNone(verify(secret, "/single/session/queue/item/other.mp3", query, now=1001))
+        self.assertIsNone(verify(secret, path, "", now=1001))
+        self.assertIsNone(verify(secret, "/api/private", query, now=1001))
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

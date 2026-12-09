@@ -17,3 +17,7 @@ Restrict setup authorization link to ASK output with the HTTPS Login with Amazon
 ## 0.0.48-beta
 
 Forward and require Signature-256 rather than the obsolete Signature header in the HA bridge, matching ASK SDK SHA-256 verification. No signature bypass. HA integration version 1.1.1; Core restart required after app copies updated files. Added regression test; real-device verification pending.
+
+## 0.0.49-beta
+
+Allow the registered Music Assistant 2.10.15 single-item audio route `/single/` in both signers, preserving exact-path/query HMAC and expiry checks. Confirmed route in upstream streams/controller.py and live hr4 playback logs. Regression test added; runtime validation pending.
