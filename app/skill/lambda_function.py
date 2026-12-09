@@ -13,6 +13,11 @@ from ask_sdk_model import Response
 
 from . import data, util, device_mapping, ma_control
 
+
+def _speech(handler_input, german, english):
+    locale = getattr(handler_input.request_envelope.request, 'locale', '') or ''
+    return german if locale.lower().startswith('de') else english
+
 sb = StandardSkillBuilder()
 # sb = StandardSkillBuilder(
 #     table_name=data.jingle["db_table"], auto_create_table=True)
@@ -174,7 +179,7 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
         _ = handler_input.attributes_manager.request_attributes["_"]
         request = handler_input.request_envelope.request
         url, _audio = _get_stream_url(request)
-        logger.info("URL from util.audio_data: %s", url)
+        logger.info("Stream URL present: %s", bool(url))
 
         # FIX: Fallback to shared_store directly if util.audio_data is empty
         if not url:
@@ -182,17 +187,18 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
                 import shared_store
                 if shared_store._store and shared_store._store.get('streamUrl'):
                     url = shared_store._store['streamUrl']
-                    logger.info("URL from shared_store fallback: %s", url)
+                    logger.info("Stream URL recovered from shared store")
             except Exception as e:
                 logger.warning("shared_store fallback failed: %s", e)
 
         if not url:
             logger.warning("No streamUrl available for Launch/Play request")
-            handler_input.response_builder.speak(
-                "Sorry, I could not retrieve the latest music stream from the API. Please check your setup.").set_should_end_session(True)
+            handler_input.response_builder.speak(_speech(handler_input,
+                "Music Assistant ist verbunden. Starte zuerst Musik in Music Assistant.",
+                "Music Assistant is connected. Start playback in Music Assistant first.")).set_should_end_session(True)
             return handler_input.response_builder.response
 
-        logger.info("Playing URL: %s", url)
+        logger.info("Starting requested audio stream")
         return util.play(
             url=url,
             offset=0,
@@ -211,12 +217,11 @@ class HelpIntentHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("In HelpIntentHandler")
-        _ = handler_input.attributes_manager.request_attributes["_"]
-        handler_input.response_builder.speak(
-            _(data.HELP_MSG).format(
-                util.audio_data(
-                    handler_input.request_envelope.request))
-        ).set_should_end_session(False)
+        help_text = _speech(handler_input,
+            'Music Assistant ist verbunden. Wähle Musik in Music Assistant aus. Du kannst die Wiedergabe starten, pausieren oder stoppen.',
+            'Music Assistant is connected. Select music in Music Assistant. You can play, pause or stop playback.')
+        handler_input.response_builder.speak(help_text).ask(_speech(handler_input,
+            'Wie kann ich dir helfen?', 'How can I help?')).set_should_end_session(False)
         return handler_input.response_builder.response
 
 
@@ -724,11 +729,10 @@ class CatchAllExceptionHandler(AbstractExceptionHandler):
     def handle(self, handler_input, exception):
         # type: (HandlerInput, Exception) -> Response
         logger.info("In CatchAllExceptionHandler")
-        logger.error(exception, exc_info=True)
-        _ = handler_input.attributes_manager.request_attributes["_"]
-        handler_input.response_builder.speak(_(data.UNHANDLED_MSG)).ask(
-            _(data.HELP_MSG).format(
-                util.audio_data(handler_input.request_envelope.request)))
+        logger.error("Skill handler failed: %s", type(exception).__name__)
+        handler_input.response_builder.speak(_speech(handler_input,
+            "Music Assistant ist verbunden, aber die Anfrage konnte nicht ausgeführt werden. Bitte prüfe die Wiedergabe in Music Assistant.",
+            "Music Assistant is connected, but the request could not be completed. Please check playback in Music Assistant.")).set_should_end_session(True)
 
         return handler_input.response_builder.response
 

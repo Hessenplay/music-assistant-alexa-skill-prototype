@@ -80,7 +80,7 @@ def get_latest(api_hostname=None, path='/ma/latest-url', scheme='http', timeout=
                 'secondaryText': secondary
             })
 
-            logging.info('Loaded from shared_store: %s - %s', title, stream_url[:60])
+            logging.info('Loaded stream metadata from shared_store')
             return {'changed': True}
     except Exception as e:
         logging.warning('shared_store read failed: %s', e)

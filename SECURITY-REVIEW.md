@@ -21,3 +21,7 @@ Forward and require Signature-256 rather than the obsolete Signature header in t
 ## 0.0.49-beta
 
 Allow the registered Music Assistant 2.10.15 single-item audio route `/single/` in both signers, preserving exact-path/query HMAC and expiry checks. Confirmed route in upstream streams/controller.py and live hr4 playback logs. Regression test added; runtime validation pending.
+
+## 0.0.50-beta
+
+German and English static help and exception responses avoid embedding the entire stream metadata dictionary in SSML. Missing-stream response is localized. Removed selected URL-bearing logs in launch and shared-store read path. Retains 0.0.49 stream authorization changes. Regression tests added; simulator/device validation and full log audit pending.

@@ -85,6 +85,16 @@ class SecurityTests(unittest.TestCase):
         self.assertIsNone(verify(secret, path, "", now=1001))
         self.assertIsNone(verify(secret, "/api/private", query, now=1001))
 
+    def test_speech_handlers_do_not_disclose_stream_metadata(self):
+        import ast
+        tree = ast.parse((ROOT / "app/skill/lambda_function.py").read_text())
+        for name in ("HelpIntentHandler", "CatchAllExceptionHandler"):
+            node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name)
+            source = ast.unparse(node)
+            self.assertNotIn("util.audio_data", source)
+            self.assertNotIn("data.HELP_MSG", source)
+            self.assertIn("_speech", source)
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())
