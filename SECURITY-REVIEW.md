@@ -33,3 +33,7 @@ Normalize Music Assistant FLAC audio paths to MP3 before signing. Keep signed st
 ## 0.0.52-beta
 
 Allow signed Universal Group streams at `/ugp/ugp_<id>.mp3` and `.flac`, restricted to exact group path and signed query. Confirmed dynamic route and query behavior in Music Assistant 2.10.15 universal_group/player.py. Live group playback failed on unsigned `/ugp/` route. Integration 1.1.3 requires reload or HA restart after update. Regression test added; runtime test pending. Spotify source-stream concurrency errors are separate and not fixed by this change.
+
+## 0.0.53-beta
+
+Use the Core 2026.12 Supervisor passthrough client accessor (lazy singleton) instead of relying on the client having already been created in hass.data; retain legacy fallback for older Core. Add safe discovery warnings without stream URLs or credentials. Observed HTTP 503 after Core restart; the exact response body could not be retrieved via available tools. Hypothesis requires runtime verification. HMAC policy unchanged. Integration 1.1.4 requires Core restart. Regression test added, not executed.

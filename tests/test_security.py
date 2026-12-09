@@ -121,6 +121,15 @@ class SecurityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sign(secret, bad, "", now=1000)
 
+    def test_supervisor_discovery_uses_lazy_accessor(self):
+        import ast
+        tree = ast.parse((ROOT / "custom_components/music_assistant_alexa_skill/__init__.py").read_text())
+        fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)
+                  and node.name == "_discover_ma_stream_base")
+        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                            and node.func.id == "get_supervisor_passthrough_client"
+                            for node in ast.walk(fn)))
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

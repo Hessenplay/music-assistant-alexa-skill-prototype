@@ -102,10 +102,18 @@ def _supervisor_data(response) -> dict:
 
 async def _discover_ma_stream_base(hass: HomeAssistant) -> str | None:
     """Find the Music Assistant add-on on the Supervisor network."""
-    hassio = hass.data.get("hassio")
-    if hassio is None or not hasattr(hassio, "send_command"):
-        return None
     try:
+        # Core 2026.12 initializes the passthrough client lazily via this accessor.
+        # Older Core versions retain the legacy hass.data entry.
+        try:
+            from homeassistant.components.hassio.handler import get_supervisor_passthrough_client
+        except ImportError:
+            hassio = hass.data.get("hassio")
+        else:
+            hassio = get_supervisor_passthrough_client(hass)
+        if hassio is None or not hasattr(hassio, "send_command"):
+            _LOGGER.warning("Supervisor API client is unavailable for Music Assistant discovery")
+            return None
         listed = _supervisor_data(await hassio.send_command("/addons", method="get"))
     except Exception:
         _LOGGER.exception("Could not list Home Assistant add-ons")
@@ -119,6 +127,7 @@ async def _discover_ma_stream_base(hass: HomeAssistant) -> str | None:
         if addon.get("state") == "started":
             break
     if chosen is None:
+        _LOGGER.warning("Music Assistant app was not found in Supervisor inventory")
         return None
     slug = chosen.get("slug")
     data = chosen
@@ -135,6 +144,7 @@ async def _discover_ma_stream_base(hass: HomeAssistant) -> str | None:
         return None
     target = data.get("ip_address") or data.get("hostname")
     if not target:
+        _LOGGER.warning("Music Assistant app has no internal stream address")
         return None
     return f"http://{target}:{MA_STREAM_PORT}"
 
