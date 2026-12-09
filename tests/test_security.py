@@ -95,6 +95,22 @@ class SecurityTests(unittest.TestCase):
             self.assertNotIn("data.HELP_MSG", source)
             self.assertIn("_speech", source)
 
+    def test_normalize_audio_before_signing(self):
+        from audio_url import normalize_audio_url
+        from urllib.parse import urlsplit, unquote
+        original = "http://192.0.2.1:8097/single/session/K%C3%BCche/item/K%C3%BCche.flac?x=1"
+        normalized = normalize_audio_url(original)
+        self.assertEqual(normalized, original.replace(".flac", ".mp3"))
+        parsed = urlsplit(normalized)
+        secret = "ab" * 32
+        path, query = sign(secret, unquote(parsed.path), parsed.query, now=1000)
+        self.assertEqual(verify(secret, unquote(path), query, now=1001), (path, "x=1"))
+        self.assertIsNone(verify(secret, unquote(path).replace(".mp3", ".flac"), query, now=1001))
+        signed_flac = original + "&_ma_bridge_sig=" + "a" * 64
+        self.assertEqual(normalize_audio_url(signed_flac), signed_flac)
+        self.assertNotIn(".flac", (ROOT / "app/skill/data.py").read_text())
+        self.assertIn("_rewrite_url(normalize_audio_url(stream_url))", (ROOT / "app/music_assistant_api/ma_routes.py").read_text())
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

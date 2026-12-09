@@ -63,12 +63,6 @@ def get_latest(api_hostname=None, path='/ma/latest-url', scheme='http', timeout=
             elif album:
                 secondary = album
 
-            if stream_url and isinstance(stream_url, str):
-                try:
-                    stream_url = re.sub(r'(?i)\.flac(?=$|\?)', '.mp3', stream_url)
-                except Exception:
-                    logging.exception('Failed rewriting stream URL extension for %s', stream_url)
-
             info.update({
                 'audioSources': stream_url,
                 'backgroundImageSource': image,
@@ -126,12 +120,6 @@ def get_latest(api_hostname=None, path='/ma/latest-url', scheme='http', timeout=
                 secondary = artist
             elif album:
                 secondary = album
-
-            if stream_url and isinstance(stream_url, str):
-                try:
-                    stream_url = re.sub(r'(?i)\.flac(?=$|\?)', '.mp3', stream_url)
-                except Exception:
-                    pass
 
             info.update({
                 'audioSources': stream_url,

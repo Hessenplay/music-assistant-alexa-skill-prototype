@@ -25,3 +25,7 @@ Allow the registered Music Assistant 2.10.15 single-item audio route `/single/` 
 ## 0.0.50-beta
 
 German and English static help and exception responses avoid embedding the entire stream metadata dictionary in SSML. Missing-stream response is localized. Removed selected URL-bearing logs in launch and shared-store read path. Retains 0.0.49 stream authorization changes. Regression tests added; simulator/device validation and full log audit pending.
+
+## 0.0.51-beta
+
+Normalize Music Assistant FLAC audio paths to MP3 before signing. Keep signed stream URLs immutable in the metadata reader. Live authenticated API read confirmed a signed `.flac` path was subsequently requested as `.mp3`, causing HTTP 403. Added regression test with percent-encoded Unicode path and signature tampering. No change to Home Assistant custom integration 1.1.2. Deployment and end-to-end testing pending.

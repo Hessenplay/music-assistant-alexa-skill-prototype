@@ -3,6 +3,7 @@
 from flask import jsonify, request
 import time
 import shared_store
+from audio_url import normalize_audio_url
 
 
 def _rewrite_url(url: str) -> str:
@@ -27,7 +28,7 @@ def register_routes(bp):
         if not stream_url:
             return jsonify({'error': 'Missing required fields'}), 400
 
-        stream_url = _rewrite_url(stream_url)
+        stream_url = _rewrite_url(normalize_audio_url(stream_url))
         image_url = _rewrite_url(data.get('imageUrl'))
 
         shared_store._version += 1
