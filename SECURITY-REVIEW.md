@@ -13,3 +13,7 @@ Local browser validation uncovered Host-derived status API requests. Use fixed l
 ## 0.0.47-beta
 
 Restrict setup authorization link to ASK output with the HTTPS Login with Amazon authorization endpoint. Do not automatically open links. Regression test added; runtime validation pending.
+
+## 0.0.48-beta
+
+Forward and require Signature-256 rather than the obsolete Signature header in the HA bridge, matching ASK SDK SHA-256 verification. No signature bypass. HA integration version 1.1.1; Core restart required after app copies updated files. Added regression test; real-device verification pending.

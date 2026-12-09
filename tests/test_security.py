@@ -60,6 +60,23 @@ class SecurityTests(unittest.TestCase):
         self.assertIsNone(find_ask_authorization_url(["[ASK] https://www.amazon.com.evil.example/ap/oa?client_id=example&response_type=code"]))
         self.assertEqual(find_ask_authorization_url(["Received endpoint=" + endpoint, "[ASK] " + valid]), valid)
 
+    def test_proxy_requires_and_forwards_sha256_signature(self):
+        import ast
+        tree = ast.parse((ROOT / "custom_components/music_assistant_alexa_skill/__init__.py").read_text())
+        fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "_forward_skill")
+        checks = [node.args[0].value for node in ast.walk(fn)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "get" and isinstance(node.func.value, ast.Attribute)
+                  and node.func.value.attr == "headers" and node.args
+                  and isinstance(node.args[0], ast.Constant)]
+        self.assertIn("Signature-256", checks)
+        self.assertIn("SignatureCertChainUrl", checks)
+        self.assertNotIn("Signature", checks)
+        tuples = [tuple(item.value for item in node.elts)
+                  for node in ast.walk(fn) if isinstance(node, ast.Tuple)
+                  and all(isinstance(item, ast.Constant) for item in node.elts)]
+        self.assertIn(("Signature-256", "SignatureCertChainUrl", "Content-Type"), tuples)
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

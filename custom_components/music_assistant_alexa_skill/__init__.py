@@ -160,14 +160,14 @@ async def _forward_skill(hass: HomeAssistant, request: web.Request) -> web.Respo
     if not base:
         return web.Response(status=503, text="Music Assistant Alexa add-on is not registered")
 
-    if not request.headers.get("Signature") or not request.headers.get("SignatureCertChainUrl"):
+    if not request.headers.get("Signature-256") or not request.headers.get("SignatureCertChainUrl"):
         return web.Response(status=403)
     if request.content_length is not None and request.content_length > 256 * 1024:
         return web.Response(status=413)
     body = await request.content.readexactly(request.content_length) if request.content_length is not None else await request.read()
     if len(body) > 256 * 1024:
         return web.Response(status=413)
-    headers = {key: request.headers[key] for key in ("Signature", "SignatureCertChainUrl", "Content-Type") if key in request.headers}
+    headers = {key: request.headers[key] for key in ("Signature-256", "SignatureCertChainUrl", "Content-Type") if key in request.headers}
     session = async_get_clientsession(hass)
     timeout = aiohttp.ClientTimeout(total=8)
     try:
