@@ -29,3 +29,7 @@ German and English static help and exception responses avoid embedding the entir
 ## 0.0.51-beta
 
 Normalize Music Assistant FLAC audio paths to MP3 before signing. Keep signed stream URLs immutable in the metadata reader. Live authenticated API read confirmed a signed `.flac` path was subsequently requested as `.mp3`, causing HTTP 403. Added regression test with percent-encoded Unicode path and signature tampering. No change to Home Assistant custom integration 1.1.2. Deployment and end-to-end testing pending.
+
+## 0.0.52-beta
+
+Allow signed Universal Group streams at `/ugp/ugp_<id>.mp3` and `.flac`, restricted to exact group path and signed query. Confirmed dynamic route and query behavior in Music Assistant 2.10.15 universal_group/player.py. Live group playback failed on unsigned `/ugp/` route. Integration 1.1.3 requires reload or HA restart after update. Regression test added; runtime test pending. Spotify source-stream concurrency errors are separate and not fixed by this change.

@@ -111,6 +111,16 @@ class SecurityTests(unittest.TestCase):
         self.assertNotIn(".flac", (ROOT / "app/skill/data.py").read_text())
         self.assertIn("_rewrite_url(normalize_audio_url(stream_url))", (ROOT / "app/music_assistant_api/ma_routes.py").read_text())
 
+    def test_universal_group_stream_scope(self):
+        secret = "ab" * 32
+        path, query = sign(secret, "/ugp/ugp_example.mp3", "player_id=member", now=1000)
+        self.assertEqual(verify(secret, path, query, now=1001), (path, "player_id=member"))
+        self.assertIsNone(verify(secret, path, query.replace("member", "other"), now=1001))
+        self.assertIsNone(verify(secret, "/ugp/ugp_other.mp3", query, now=1001))
+        for bad in ("/ugp/private", "/ugp/ugp_example.mp3/extra", "/ugp/ugp_example.txt", "/ugp/../private"):
+            with self.assertRaises(ValueError):
+                sign(secret, bad, "", now=1000)
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

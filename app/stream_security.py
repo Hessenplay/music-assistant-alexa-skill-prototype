@@ -8,7 +8,7 @@ import re
 import time
 from urllib.parse import parse_qsl, quote, urlencode
 
-ALLOWED = frozenset(("flow", "single", "pluginsource", "source", "announcement", "imageproxy"))
+ALLOWED = frozenset(("flow", "single", "ugp", "pluginsource", "source", "announcement", "imageproxy"))
 TTL = 86400
 EXP = "_ma_bridge_exp"
 SIG = "_ma_bridge_sig"
@@ -22,6 +22,8 @@ def canonical_path(path):
     parts = path.strip("/").split("/")
     if len(parts) < 2 or parts[0] not in ALLOWED or any(p in ("", ".", "..") for p in parts):
         raise ValueError("Unsupported stream path")
+    if parts[0] == "ugp" and (len(parts) != 2 or not re.fullmatch(r"ugp_[a-zA-Z0-9_-]+\.(?:mp3|flac)", parts[1])):
+        raise ValueError("Invalid universal group stream path")
     return "/" + "/".join(quote(p, safe="") for p in parts)
 
 def _mac(secret, path, pairs, expires):
