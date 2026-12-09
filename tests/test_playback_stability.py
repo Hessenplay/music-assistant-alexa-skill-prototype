@@ -81,6 +81,22 @@ class StabilityTests(unittest.TestCase):
             self.assertNotIn("util.play", source)
             self.assertNotIn(".speak(", source)
 
+    def test_nabu_origin_and_capability(self):
+        from bridge_registration import valid_origin, authorized_audio_url
+        from stream_security import sign
+        from audio_url import normalize_audio_url
+        origin = "https://example.ui.nabu.casa/api/music_assistant_alexa_skill/stream"
+        secret = "ab" * 32
+        path, query = sign(secret, "/single/session/q/item/Max Bad.mp3", "")
+        url = origin + path + "?" + query
+        self.assertTrue(valid_origin(origin))
+        self.assertTrue(authorized_audio_url(url, origin, secret))
+        self.assertFalse(authorized_audio_url(url.replace("example.ui.nabu.casa", "other.ui.nabu.casa"), origin, secret))
+        self.assertFalse(authorized_audio_url(url.replace(".mp3", ".flac"), origin, secret))
+        self.assertFalse(valid_origin("https://example.ui.nabu.casa.evil.invalid/api/music_assistant_alexa_skill/stream"))
+        self.assertFalse(authorized_audio_url("https://localhost/private", origin, secret))
+        self.assertEqual(normalize_audio_url("https://example.invalid/music.flac"), "https://example.invalid/music.flac")
+
     def test_request_metadata_is_isolated(self):
         from skill import data
         from shared_store import store

@@ -43,6 +43,8 @@ def _load_addon_options_into_env():
 
         loaded = {}
         for key, value in options.items():
+            if options.get("USE_NABU_CASA") is True and key in ("MA_HOSTNAME", "SKILL_HOSTNAME"):
+                continue
             if value is None or value == '':
                 continue
             if isinstance(value, bool):
@@ -109,6 +111,8 @@ skill_adapter = SkillAdapter(
 ma_app = ma_api.create_ma_app()
 # Alexa-specific API (mounted at /alexa)
 alexa_app = alexa_api.create_alexa_app()
+for mounted_api in (ma_app, alexa_app):
+    mounted_api.config["MAX_CONTENT_LENGTH"] = 256 * 1024
 
 
 class BasicAuthMiddleware:

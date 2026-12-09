@@ -10,6 +10,7 @@ import requests
 from pathlib import Path
 from stream_security import sign as sign_bridge_stream
 from stream_probe import probe_stream
+from bridge_registration import get_stream_origin, authorized_audio_url, stream_secret
 from shared_store import store
 from env_secrets import get_env_secret
 from typing import Dict, Optional
@@ -57,6 +58,8 @@ def get_resume_offset(device_id, url):
 
 
 def get_ma_hostname(raise_on_http_scheme=True):
+    if os.environ.get("USE_NABU_CASA", "").lower() == "true":
+        return get_stream_origin()
     hostname_raw = os.environ.get('MA_HOSTNAME', '')
     hostname_raw = hostname_raw.strip()
     if len(hostname_raw) >= 2 and ((hostname_raw[0] == hostname_raw[-1] == '"') or (hostname_raw[0] == hostname_raw[-1] == "'")):
@@ -99,7 +102,7 @@ def replace_ip_in_url(url, hostname):
         if hostname and _private_stream_origin(url):
             parsed = urllib.parse.urlsplit(url)
             if os.environ.get("USE_NABU_CASA", "").lower() == "true":
-                secret = Path("/data/ma_bridge_secret").read_text().strip()
+                secret = stream_secret()
                 path, query = sign_bridge_stream(secret, urllib.parse.unquote(parsed.path), parsed.query)
                 new_url = hostname.rstrip("/") + path + "?" + query
             else:
@@ -153,6 +156,8 @@ def play(url, offset, text, response_builder, supports_apl=False, announce_error
             url = replace_ip_in_url(url, hostname)
             if urllib.parse.urlsplit(url).scheme != "https":
                 raise ValueError("HTTPS required")
+            if os.environ.get("USE_NABU_CASA", "").lower() == "true" and not authorized_audio_url(url, hostname):
+                raise ValueError("Invalid stream capability")
         except (ValueError, TypeError, OSError):
             logging.warning("Stream authorization failed")
             if announce_errors:
@@ -341,7 +346,7 @@ def update_apl_metadata(response_builder):
         logging.exception('Error while updating APL metadata')
 
 
-def schedule_apl_refresh(response_builder, delay_ms=1000):
+def schedule_apl_refresh(response_builder, delay_ms=15000):
     """Schedule the next APL metadata refresh via a UserEvent.
 
     This keeps refreshes alive even if the onMount loop does not repeat.

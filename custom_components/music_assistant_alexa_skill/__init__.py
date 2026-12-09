@@ -186,9 +186,16 @@ async def _forward_skill(hass: HomeAssistant, request: web.Request) -> web.Respo
         return web.Response(status=403)
     if request.content_length is not None and request.content_length > 256 * 1024:
         return web.Response(status=413)
-    body = await request.content.readexactly(request.content_length) if request.content_length is not None else await request.read()
-    if len(body) > 256 * 1024:
-        return web.Response(status=413)
+    body = bytearray()
+    try:
+        async with asyncio.timeout(3):
+            async for chunk in request.content.iter_chunked(16 * 1024):
+                body.extend(chunk)
+                if len(body) > 256 * 1024:
+                    return web.Response(status=413)
+    except (asyncio.TimeoutError, aiohttp.ClientError, ConnectionError):
+        return web.Response(status=400)
+    body = bytes(body)
     headers = {key: request.headers[key] for key in ("Signature-256", "SignatureCertChainUrl", "Content-Type") if key in request.headers}
     session = async_get_clientsession(hass)
     timeout = aiohttp.ClientTimeout(total=8)
@@ -227,12 +234,7 @@ class SkillProxyView(HomeAssistantView):
 
 
 class StreamProxyView(HomeAssistantView):
-    """Forward Echo audio requests to the Music Assistant stream server.
-
-    This view is intentionally unauthenticated. An Echo cannot log in to
-    Home Assistant, and the stream URLs already carry Music Assistant's own
-    tokens. Remote access must be enabled for those requests to arrive.
-    """
+    """Public HA view; exact paths and queries require valid bridge HMACs."""
 
     url = STREAM_PATH + "/{path:.+}"
     name = "api:music_assistant_alexa_skill:stream"
@@ -274,7 +276,9 @@ class StreamProxyView(HomeAssistantView):
             if key.lower() in _FORWARD_REQUEST_HEADERS
         }
         session = async_get_clientsession(hass)
-        timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=30)
+        timeout = aiohttp.ClientTimeout(total=4 if request.method == "HEAD" else None,
+                                    sock_connect=3 if request.method == "HEAD" else 10,
+                                    sock_read=3 if request.method == "HEAD" else 30)
         stream = None
         try:
             async with session.request(

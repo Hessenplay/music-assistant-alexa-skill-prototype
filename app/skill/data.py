@@ -69,6 +69,17 @@ def localized(german, english):
     return german if locale.lower().startswith("de") else english
 
 
+def missing_stream_message():
+    scope = _scope.get()
+    if scope is not None and not scope.get("player_id") and store.latest_ma():
+        return localized(
+            "Bitte ordne dieses Alexa-Gerät in der Geräteverwaltung einem Music-Assistant-Player zu.",
+            "Please pair this Alexa device with its Music Assistant player in device settings.")
+    return localized(
+        "Music Assistant ist verbunden. Starte zuerst Musik auf diesem Lautsprecher.",
+        "Music Assistant is connected. Start playback on this speaker first.")
+
+
 def get_latest(*args, **kwargs):
     scope = _scope.get()
     snapshot = store.select_ma(scope["player_id"]) if scope is not None else store.latest_ma()

@@ -189,9 +189,7 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
 
         if not url:
             logger.warning("No streamUrl available for Launch/Play request")
-            handler_input.response_builder.speak(_speech(handler_input,
-                "Music Assistant ist verbunden. Starte zuerst Musik in Music Assistant.",
-                "Music Assistant is connected. Start playback in Music Assistant first.")).set_should_end_session(True)
+            handler_input.response_builder.speak(data.missing_stream_message()).set_should_end_session(True)
             return handler_input.response_builder.response
 
         logger.info("Starting requested audio stream")

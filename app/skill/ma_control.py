@@ -38,7 +38,8 @@ SUPPORTED_COMMANDS = ("next", "previous", "start_over", "pause", "stop", "resume
 # How long to suppress the echoed intent caused by pause/stop/resume.
 # Alexa.TextCommand is a direct API call (not acoustic), so the round trip
 # is consistently fast; this just needs to comfortably cover it.
-_ECHO_SUPPRESS_SECONDS = 8
+_ECHO_SUPPRESS_SECONDS = 15
+_COMMAND_TIMEOUT = 3
 _recent_ma_triggered = {}
 _recent_lock = threading.Lock()
 
@@ -53,7 +54,11 @@ def mark_ma_triggered(device_id, command):
     if not device_id:
         return
     with _recent_lock:
-        _recent_ma_triggered[(device_id, command)] = time.time() + _ECHO_SUPPRESS_SECONDS
+        now = time.monotonic()
+        expired = [key for key, expiry in _recent_ma_triggered.items() if expiry < now]
+        for key in expired:
+            _recent_ma_triggered.pop(key, None)
+        _recent_ma_triggered[(device_id, command)] = now + _ECHO_SUPPRESS_SECONDS
 
 
 def is_echo_of_ma_command(device_id, command):
@@ -63,7 +68,7 @@ def is_echo_of_ma_command(device_id, command):
     key = (device_id, command)
     with _recent_lock:
         expires_at = _recent_ma_triggered.pop(key, None)
-    return expires_at is not None and expires_at >= time.time()
+    return expires_at is not None and expires_at >= time.monotonic()
 
 
 async def _play_relative_index(client, player_id, offset):
@@ -121,14 +126,17 @@ def send_player_command(player_id, command):
         return False
 
     try:
-        asyncio.run(_send_command(server_url, token, player_id, command))
+        async def bounded_command():
+            await asyncio.wait_for(_send_command(server_url, token, player_id, command),
+                                   timeout=_COMMAND_TIMEOUT)
+        asyncio.run(bounded_command())
         return True
-    except (CannotConnect, ConnectionFailed, InvalidServerVersion) as e:
-        logger.error("Could not connect to Music Assistant at %s: %s", server_url, e)
+    except (CannotConnect, ConnectionFailed, InvalidServerVersion, TimeoutError) as e:
+        logger.warning("MA control unavailable: %s", type(e).__name__)
         return False
     except MusicAssistantError as e:
-        logger.error("Music Assistant rejected %s command for player %s: %s", command, player_id, e)
+        logger.warning("MA rejected %s command: %s", command, type(e).__name__)
         return False
-    except Exception:
-        logger.exception("Unexpected error sending %s command to MA player %s", command, player_id)
+    except Exception as e:
+        logger.warning("MA control failed: %s", type(e).__name__)
         return False

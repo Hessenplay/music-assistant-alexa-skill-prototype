@@ -4,9 +4,10 @@ from urllib.parse import urlsplit
 from flask import jsonify, request
 from shared_store import store, stream_player_id
 from audio_url import normalize_audio_url
+from bridge_registration import authorized_audio_url
 
 
-def _rewrite_url(url):
+def _rewrite_url(url, audio=False):
     if not url:
         return ""
     from skill.util import get_ma_hostname, replace_ip_in_url
@@ -15,6 +16,8 @@ def _rewrite_url(url):
     if os.environ.get("USE_NABU_CASA", "").lower() == "true":
         if urlsplit(rewritten).scheme != "https":
             raise ValueError("HTTPS stream required")
+        if audio and not authorized_audio_url(rewritten, hostname):
+            raise ValueError("Invalid stream capability")
     return rewritten
 
 
@@ -28,7 +31,7 @@ def register_routes(bp):
         if not isinstance(raw, str) or not raw:
             return jsonify({'error': 'Missing required fields'}), 400
         try:
-            stream_url = _rewrite_url(normalize_audio_url(raw))
+            stream_url = _rewrite_url(normalize_audio_url(raw), audio=True)
             derived = stream_player_id(raw)
             explicit = data.get("player_id") or data.get("playerId")
             if explicit is not None and (not isinstance(explicit, str) or len(explicit) > 256):

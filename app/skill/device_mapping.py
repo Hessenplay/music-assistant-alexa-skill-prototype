@@ -16,7 +16,7 @@ import threading
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PATH = "/app/instance_data/device_players.json"
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 
 def _path():
@@ -30,7 +30,8 @@ def load_mapping():
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
             if isinstance(data, dict):
-                return data
+                return {k: v for k, v in data.items()
+                        if isinstance(k, str) and isinstance(v, str) and v}
     except FileNotFoundError:
         return {}
     except Exception:
@@ -60,9 +61,14 @@ def get_player_for_device(device_id):
 
 
 def set_player_for_device(device_id, player_id):
-    mapping = load_mapping()
-    if player_id:
-        mapping[device_id] = player_id
-    else:
-        mapping.pop(device_id, None)
-    return save_mapping(mapping)
+    if not isinstance(device_id, str) or not device_id or len(device_id) > 1024:
+        return False
+    if player_id is not None and (not isinstance(player_id, str) or len(player_id) > 256):
+        return False
+    with _lock:
+        mapping = load_mapping()
+        if player_id:
+            mapping[device_id] = player_id
+        else:
+            mapping.pop(device_id, None)
+        return save_mapping(mapping)

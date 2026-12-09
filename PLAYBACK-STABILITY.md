@@ -11,3 +11,5 @@ This branch is not production approved. It retains 0.0.53-beta connectivity chan
 - Regression tests and a build gate. Full playback/device mapping and HA restart tests must pass before deployment.
 
 Remaining work: explicit player ID in future MA API, device mapping verification, real concurrent/group audio and track transitions, Spotify/Soloist upstream, Alexa+ account compatibility, dependency lock/audit, long-duration/expiry and rollback tests. No changes to Alexa Media Player or alarm automations.
+
+Additional 0.0.54-beta fixes: bounded recovery registration if Cloud was absent at startup; only the configured Nabu Casa origin and a valid HMAC may be probed or played in Nabu Casa mode; strict API body limits; bounded stream HEAD timeouts and MA control commands; atomic mapping updates; less frequent optional APL refresh. No automated Alexa+ enrollment or changes to alarm entities. APL remains experimental.
