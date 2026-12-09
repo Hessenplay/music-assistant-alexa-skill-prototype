@@ -1,50 +1,59 @@
-"""Route definitions for music_assistant_api (ma_routes)."""
-
+"""Authenticated MA API: sign audio before publication, isolate player state."""
+import os
+from urllib.parse import urlsplit
 from flask import jsonify, request
-import time
-import shared_store
+from shared_store import store, stream_player_id
 from audio_url import normalize_audio_url
 
 
-def _rewrite_url(url: str) -> str:
-    """Rewrite local Music Assistant stream URLs to the public MA_HOSTNAME prefix."""
+def _rewrite_url(url):
     if not url:
-        return url
-    try:
-        from skill.util import get_ma_hostname, replace_ip_in_url
-        hostname = get_ma_hostname()
-        if not hostname:
-            return url
-        return replace_ip_in_url(url, hostname)
-    except Exception:
-        return url
+        return ""
+    from skill.util import get_ma_hostname, replace_ip_in_url
+    hostname = get_ma_hostname()
+    rewritten = replace_ip_in_url(url, hostname)
+    if os.environ.get("USE_NABU_CASA", "").lower() == "true":
+        if urlsplit(rewritten).scheme != "https":
+            raise ValueError("HTTPS stream required")
+    return rewritten
 
 
 def register_routes(bp):
     @bp.route('/push-url', methods=['POST'])
     def push_url():
         data = request.get_json(silent=True) or {}
-        stream_url = data.get('streamUrl')
-        if not stream_url:
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Invalid payload'}), 400
+        raw = data.get('streamUrl')
+        if not isinstance(raw, str) or not raw:
             return jsonify({'error': 'Missing required fields'}), 400
-
-        stream_url = _rewrite_url(normalize_audio_url(stream_url))
-        image_url = _rewrite_url(data.get('imageUrl'))
-
-        shared_store._version += 1
-        shared_store._store = {
+        try:
+            stream_url = _rewrite_url(normalize_audio_url(raw))
+            derived = stream_player_id(raw)
+            explicit = data.get("player_id") or data.get("playerId")
+            if explicit is not None and (not isinstance(explicit, str) or len(explicit) > 256):
+                return jsonify({'error': 'Invalid player ID'}), 400
+            if derived and explicit and derived != explicit:
+                return jsonify({'error': 'Player ID mismatch'}), 400
+        except (ValueError, OSError, TypeError):
+            return jsonify({'error': 'Stream authorization failed'}), 503
+        try:
+            image_url = _rewrite_url(data.get('imageUrl') or "")
+        except (ValueError, OSError, TypeError, AttributeError):
+            image_url = ""
+        snapshot = store.publish_ma({
             'streamUrl': stream_url,
             'title': data.get('title'),
             'artist': data.get('artist'),
             'album': data.get('album'),
             'imageUrl': image_url,
-            'version': shared_store._version,
-            'timestamp': time.time()
-        }
-        return jsonify({'status': 'ok', 'version': shared_store._version})
+            'player_id': explicit or derived,
+        })
+        return jsonify({'status': 'ok', 'version': snapshot['version']})
 
     @bp.route('/latest-url', methods=['GET'])
     def latest_url():
-        if not shared_store._store:
+        snapshot = store.latest_ma()
+        if not snapshot:
             return jsonify({'error': 'No URL available'}), 404
-        return jsonify(shared_store._store)
+        return jsonify(snapshot)

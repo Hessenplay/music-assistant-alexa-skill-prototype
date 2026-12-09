@@ -1,6 +1,6 @@
 {
   "name": "Music Assistant Alexa Skill",
-  "version": "0.0.53-beta",
+  "version": "0.0.54-beta",
   "slug": "music_assistant_skill",
   "description": "Skill service for the Music Assistant Alexa player provider. Amazon account login stays in Music Assistant.",
   "url": "https://github.com/Hessenplay/music-assistant-alexa-skill-prototype",

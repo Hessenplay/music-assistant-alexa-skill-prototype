@@ -9,6 +9,8 @@ import urllib.parse
 import requests
 from pathlib import Path
 from stream_security import sign as sign_bridge_stream
+from stream_probe import probe_stream
+from shared_store import store
 from env_secrets import get_env_secret
 from typing import Dict, Optional
 from ask_sdk_model import Request, Response
@@ -123,32 +125,15 @@ def audio_data(request):
 
 
 def push_alexa_metadata(url):
-    payload = {
+    store.publish_alexa({
         'streamUrl': url,
         'title': data.info.get("primaryText"),
         'secondary': data.info.get("secondaryText"),
-        'imageUrl': data.info.get("coverImageSource")
-    }
-
-    try:
-        from app.alexa_api import alexa_routes
-        alexa_routes._store = payload
-    except Exception:
-        try:
-            push_endpoint = 'http://localhost:5000/alexa/push-url'
-            user = get_env_secret('APP_USERNAME')
-            pwd = get_env_secret('APP_PASSWORD')
-            if user and pwd:
-                requests.post(push_endpoint, json=payload, timeout=2, auth=(user, pwd))
-            else:
-                requests.post(push_endpoint, json=payload, timeout=2)
-        except requests.RequestException:
-            logging.exception('Failed to POST to Alexa API %s', push_endpoint)
-        except Exception:
-            logging.exception('Unexpected error while pushing Alexa metadata')
+        'imageUrl': data.info.get("coverImageSource"),
+    })
 
 
-def play(url, offset, text, response_builder, supports_apl=False):
+def play(url, offset, text, response_builder, supports_apl=False, announce_errors=True):
     if supports_apl and apl_enabled():
         add_apl(response_builder)
     else:
@@ -164,30 +149,33 @@ def play(url, offset, text, response_builder, supports_apl=False):
                 "You did not specify a valid hostname. Please check your environment variable MA_HOSTNAME.").set_should_end_session(True)
             return response_builder.response
 
-        url = replace_ip_in_url(url, hostname)
+        try:
+            url = replace_ip_in_url(url, hostname)
+            if urllib.parse.urlsplit(url).scheme != "https":
+                raise ValueError("HTTPS required")
+        except (ValueError, TypeError, OSError):
+            logging.warning("Stream authorization failed")
+            if announce_errors:
+                response_builder.speak(data.localized(
+                    "Der Audiostream konnte nicht autorisiert werden.",
+                    "The audio stream could not be authorized.")).set_should_end_session(True)
+            return response_builder.response
 
         skip_validation = os.environ.get('SKIP_URL_VALIDATION', 'false').lower() in ('true', '1', 'yes')
-
-        if skip_validation:
-            logging.info('Stream URL (validation skipped via SKIP_URL_VALIDATION): %s', url)
-        else:
-            try:
-                head_resp = requests.head(url, allow_redirects=True, timeout=5)
-                resp = head_resp
-                if head_resp.status_code >= 400:
-                    resp = requests.get(url, stream=True, allow_redirects=True, timeout=5)
-
-                if resp.status_code >= 400:
-                    logging.error('Audio URL returned HTTP %s: %s', resp.status_code, url)
-                    response_builder.speak(
-                        "Sorry, I can't reach the audio file. Please check that your stream URL is internet accessible via HTTPS at the MA_HOSTNAME variable you provided.")
-                    response_builder.set_should_end_session(True)
-                    return response_builder.response
-            except requests.RequestException:
-                logging.exception('Play Function URL: %s', url)
-                response_builder.speak(
-                    "Sorry, I can't reach the audio file. Please check that your stream URL is internet accessible via HTTPS at the MA_HOSTNAME variable you provided.")
-                response_builder.set_should_end_session(True)
+        if not skip_validation:
+            ok, status, reason = probe_stream(url)
+            if not ok:
+                logging.error("Audio probe failed: HTTP %s, reason=%s", status, reason)
+                if announce_errors:
+                    if reason == "unsupported_codec":
+                        message = data.localized(
+                            "Das Audioformat wird nicht unterstützt. Wähle MP3 in Music Assistant.",
+                            "Unsupported audio format. Select MP3 in Music Assistant.")
+                    else:
+                        message = data.localized(
+                            "Der Audiostream ist zurzeit nicht erreichbar.",
+                            "The audio stream is currently unavailable.")
+                    response_builder.speak(message).set_should_end_session(True)
                 return response_builder.response
 
         response_builder.add_directive(
@@ -215,37 +203,6 @@ def play(url, offset, text, response_builder, supports_apl=False):
 
     return response_builder.response
 
-
-# FIX: play_later mit korrektem expected_previous_token
-def play_later(url, response_builder):
-    try:
-        hostname = get_ma_hostname(raise_on_http_scheme=True)
-    except ValueError:
-        logging.warning("play_later: Invalid MA_HOSTNAME")
-        return response_builder.response
-
-    if not hostname:
-        logging.warning("play_later: MA_HOSTNAME not set")
-        return response_builder.response
-
-    url = replace_ip_in_url(url, hostname)
-
-    # FIX: expected_previous_token muss gesetzt sein fuer ENQUEUE
-    response_builder.add_directive(
-        PlayDirective(
-            play_behavior=PlayBehavior.ENQUEUE,
-            audio_item=AudioItem(
-                stream=Stream(
-                    token=url,
-                    url=url,
-                    offset_in_milliseconds=0,
-                    expected_previous_token=url  # <-- FIX: Nicht None!
-                )
-            )
-        )
-    )
-
-    return response_builder.response
 
 
 def stop(text, response_builder, supports_apl=False):

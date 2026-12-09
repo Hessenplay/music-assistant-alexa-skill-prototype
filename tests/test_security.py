@@ -109,7 +109,7 @@ class SecurityTests(unittest.TestCase):
         signed_flac = original + "&_ma_bridge_sig=" + "a" * 64
         self.assertEqual(normalize_audio_url(signed_flac), signed_flac)
         self.assertNotIn(".flac", (ROOT / "app/skill/data.py").read_text())
-        self.assertIn("_rewrite_url(normalize_audio_url(stream_url))", (ROOT / "app/music_assistant_api/ma_routes.py").read_text())
+        self.assertIn("_rewrite_url(normalize_audio_url(raw))", (ROOT / "app/music_assistant_api/ma_routes.py").read_text())
 
     def test_universal_group_stream_scope(self):
         secret = "ab" * 32

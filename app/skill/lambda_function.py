@@ -93,7 +93,13 @@ logging.basicConfig(
     datefmt="%H:%M:%S %Y-%m-%d %z"
 )
 
-supports_apl = False
+def _supports_apl(handler_input):
+    try:
+        interfaces = handler_input.request_envelope.context.system.device.supported_interfaces
+        return getattr(interfaces, "alexa_presentation_apl", None) is not None
+    except AttributeError:
+        return False
+
 
 def _get_stream_url(request):
     """Return (url, audio_data) where url is resolved from util.audio_data.
@@ -181,16 +187,6 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
         url, _audio = _get_stream_url(request)
         logger.info("Stream URL present: %s", bool(url))
 
-        # FIX: Fallback to shared_store directly if util.audio_data is empty
-        if not url:
-            try:
-                import shared_store
-                if shared_store._store and shared_store._store.get('streamUrl'):
-                    url = shared_store._store['streamUrl']
-                    logger.info("Stream URL recovered from shared store")
-            except Exception as e:
-                logger.warning("shared_store fallback failed: %s", e)
-
         if not url:
             logger.warning("No streamUrl available for Launch/Play request")
             handler_input.response_builder.speak(_speech(handler_input,
@@ -204,7 +200,7 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
             offset=0,
             text=data.WELCOME_MSG,
             response_builder=handler_input.response_builder,
-            supports_apl=supports_apl
+            supports_apl=_supports_apl(handler_input)
         )
 
 
@@ -326,7 +322,7 @@ class CancelOrStopIntentHandler(AbstractRequestHandler):
         logger.info("In CancelOrStopIntentHandler")
         _ = handler_input.attributes_manager.request_attributes["_"]
         _sync_to_ma_unless_echo(handler_input, "stop")
-        return util.stop(_(data.STOP_MSG), handler_input.response_builder, supports_apl=supports_apl)
+        return util.stop(_(data.STOP_MSG), handler_input.response_builder, supports_apl=_supports_apl(handler_input))
 
 
 class PauseIntentHandler(AbstractRequestHandler):
@@ -347,7 +343,7 @@ class PauseIntentHandler(AbstractRequestHandler):
 
         return util.pause(text=None,
                   response_builder=handler_input.response_builder,
-                  supports_apl=supports_apl,
+                  supports_apl=_supports_apl(handler_input),
                   session_new=session_new)
 
 
@@ -379,7 +375,7 @@ class ResumeIntentHandler(AbstractRequestHandler):
             offset=offset,
             text=data.WELCOME_MSG,
             response_builder=handler_input.response_builder,
-            supports_apl=supports_apl
+            supports_apl=_supports_apl(handler_input)
         )
 
 
@@ -496,56 +492,25 @@ class PlaybackStoppedHandler(AbstractRequestHandler):
 
 
 class PlaybackNearlyFinishedHandler(AbstractRequestHandler):
-    """AudioPlayer.PlaybackNearlyFinished Directive received.
-
-    Replacing queue with the URL again. This should not happen on live streams.
-    """
+    """MA owns queue advancement; never enqueue the current stream again."""
     def can_handle(self, handler_input):
-        # type: (HandlerInput) -> bool
         return is_request_type("AudioPlayer.PlaybackNearlyFinished")(handler_input)
 
     def handle(self, handler_input):
-        # type: (HandlerInput) -> Response
-        logger.info("In PlaybackNearlyFinishedHandler")
-        logger.info("Playback nearly finished")
-        request = handler_input.request_envelope.request
-        url, _audio = _get_stream_url(request)
-        if not url:
-            logger.warning("No stream url available for PlaybackNearlyFinished")
-            return handler_input.response_builder.response
-
-        return util.play_later(
-            url=url,
-            response_builder=handler_input.response_builder
-        )
+        logger.info("Playback nearly finished; queue advancement delegated to Music Assistant")
+        return handler_input.response_builder.response
 
 
 class PlaybackFailedHandler(AbstractRequestHandler):
-    """AudioPlayer.PlaybackFailed Directive received.
-
-    Logging the error and restarting playing with no output speech and card.
-    """
+    """Do not generate recursive playback requests or speech from audio callbacks."""
     def can_handle(self, handler_input):
-        # type: (HandlerInput) -> bool
         return is_request_type("AudioPlayer.PlaybackFailed")(handler_input)
 
     def handle(self, handler_input):
-        # type: (HandlerInput) -> Response
-        logger.info("In PlaybackFailedHandler")
         request = handler_input.request_envelope.request
-        logger.info("Playback failed: {}".format(request.error))
-        url, _audio = _get_stream_url(request)
-        if not url:
-            logger.warning("No stream url available for PlaybackFailed; skipping restart")
-            return handler_input.response_builder.response
-
-        return util.play(
-            url=url, 
-            offset=0, 
-            text=None,
-            response_builder=handler_input.response_builder,
-            supports_apl=supports_apl
-        )
+        error_type = getattr(getattr(request, "error", None), "type", None)
+        logger.warning("Playback failed: %s; automatic replay disabled", error_type)
+        return handler_input.response_builder.response
 
 
 class ExceptionEncounteredHandler(AbstractRequestHandler):
@@ -559,7 +524,7 @@ class ExceptionEncounteredHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("\n**************** EXCEPTION *******************")
-        logger.info(handler_input.request_envelope)
+        logger.warning("Alexa reported a response exception")
         return handler_input.response_builder.response
 
 # ###################################################################
@@ -661,7 +626,7 @@ class PlayCommandHandler(AbstractRequestHandler):
             offset=0,
             text=None,
             response_builder=handler_input.response_builder,
-            supports_apl=supports_apl
+            supports_apl=_supports_apl(handler_input)
         )
 
 
@@ -713,7 +678,7 @@ class PauseCommandHandler(AbstractRequestHandler):
         logger.info("In PauseCommandHandler")
         return util.stop(text=None,
                          response_builder=handler_input.response_builder,
-                         supports_apl=supports_apl)
+                         supports_apl=_supports_apl(handler_input))
 
 # ###################################################################
 
@@ -740,17 +705,13 @@ class CatchAllExceptionHandler(AbstractExceptionHandler):
 
 # ############# REQUEST / RESPONSE INTERCEPTORS #####################
 
-class APLSupportRequestInterceptor(AbstractRequestInterceptor):
-    """Request Interceptor to check if the device supports APL and update the global supports_apl variable."""
+class DeviceContextInterceptor(AbstractRequestInterceptor):
+    """Bind metadata to the verified requesting Echo, not process-global state."""
     def process(self, handler_input):
-        global supports_apl
-        if hasattr(handler_input, 'request_envelope'):
-            supported_interfaces = getattr(
-                handler_input.request_envelope.context.system.device.supported_interfaces,
-                'alexa_presentation_apl', None)
-            supports_apl = supported_interfaces is not None
-        else:
-            supports_apl = False
+        device_id = _device_id_from(handler_input)
+        player_id = device_mapping.get_player_for_device(device_id)
+        locale = getattr(handler_input.request_envelope.request, "locale", "")
+        data.bind_request(player_id, locale)
 
 class RequestLogger(AbstractRequestInterceptor):
     """Log the alexa requests."""
@@ -772,14 +733,14 @@ class RequestLogger(AbstractRequestInterceptor):
                     for slot_key, slot_obj in intent_slots.items():
                         slots[slot_key] = getattr(slot_obj, 'value', None)
 
-                logger.info("Incoming Intent: %s - Slots: %s", intent_name, slots)
+                logger.info("Incoming Intent: %s", intent_name)
             else:
                 logger.info("Incoming Request Type: %s", req_type)
         except Exception:
             logger.exception("Failed to log incoming request details")
 
         # Keep a debug-level dump of the full request for deep troubleshooting
-        logger.debug("Alexa Request: %s", request)
+        # Never log raw request envelopes or stream tokens.
 
 
 class LocalizationInterceptor(AbstractRequestInterceptor):
@@ -821,7 +782,7 @@ class ResponseLogger(AbstractResponseInterceptor):
     """Log the alexa responses."""
     def process(self, handler_input, response):
         # type: (HandlerInput, Response) -> None
-        logger.debug("Alexa Response: {}".format(response))
+        logger.debug("Alexa response prepared")
 
 # ###################################################################
 
@@ -854,7 +815,7 @@ sb.add_request_handler(PlaybackFailedHandler())
 sb.add_exception_handler(CatchAllExceptionHandler())
 
 # Interceptors
-sb.add_global_request_interceptor(APLSupportRequestInterceptor())
+sb.add_global_request_interceptor(DeviceContextInterceptor())
 sb.add_global_request_interceptor(RequestLogger())
 sb.add_global_request_interceptor(LocalizationInterceptor())
 sb.add_global_response_interceptor(ResponseLogger())

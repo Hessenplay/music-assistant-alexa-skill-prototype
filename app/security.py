@@ -36,3 +36,17 @@ def credentials_match(actual_user, actual_password, expected_user, expected_pass
 
 def trusted_ingress(environ):
     return environ.get("REMOTE_ADDR") == "172.30.32.2" and environ.get("HTTP_X_INGRESS_PATH", "").startswith("/api/hassio_ingress/")
+
+
+def redact_diagnostics(value):
+    """Keep useful request types and device IDs but never store access capabilities."""
+    if isinstance(value, dict):
+        hidden = {"apiaccesstoken", "accesstoken", "refreshtoken", "token",
+                  "authorization", "password", "streamurl", "url"}
+        return {key: ("[redacted]" if str(key).lower() in hidden else redact_diagnostics(item))
+                for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_diagnostics(item) for item in value]
+    if isinstance(value, str) and ("_ma_bridge_sig=" in value or "_ma_bridge_exp=" in value):
+        return "[redacted stream capability]"
+    return value

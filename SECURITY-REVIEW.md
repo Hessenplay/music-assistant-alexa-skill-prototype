@@ -37,3 +37,7 @@ Allow signed Universal Group streams at `/ugp/ugp_<id>.mp3` and `.flac`, restric
 ## 0.0.53-beta
 
 Use the Core 2026.12 Supervisor passthrough client accessor (lazy singleton) instead of relying on the client having already been created in hass.data; retain legacy fallback for older Core. Add safe discovery warnings without stream URLs or credentials. Observed HTTP 503 after Core restart; the exact response body could not be retrieved via available tools. Hypothesis requires runtime verification. HMAC policy unchanged. Integration 1.1.4 requires Core restart. Regression test added, not executed.
+
+## 0.0.54-beta candidate
+
+See PLAYBACK-STABILITY.md for scope and remaining test gates. HMAC and Amazon request verification unchanged. Not production approved.

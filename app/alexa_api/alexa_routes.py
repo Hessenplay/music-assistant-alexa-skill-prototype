@@ -4,30 +4,33 @@ import os
 import json
 from pathlib import Path
 from flask import jsonify, request
-import shared_store
+from shared_store import store
 
 
 def register_routes(bp):
     @bp.route('/push-url', methods=['POST'])
     def push_url():
         data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return jsonify({'error': 'Invalid payload'}), 400
         stream_url = data.get('streamUrl')
         if not stream_url:
             return jsonify({'error': 'Missing required fields'}), 400
 
-        shared_store._store = {
+        store.publish_alexa({
             'streamUrl': stream_url,
             'title': data.get('title'),
             'secondary': data.get('secondary'),
             'imageUrl': data.get('imageUrl'),
-        }
+        })
         return jsonify({'status': 'ok'})
 
     @bp.route('/latest-url', methods=['GET'])
     def latest_url():
-        if not shared_store._store:
+        snapshot = store.latest_alexa()
+        if not snapshot:
             return jsonify({'error': 'Check skill invocations and skill logs.  If there are no invocations, you have made a configuration error'}), 404
-        return jsonify(shared_store._store)
+        return jsonify(snapshot)
     
     @bp.route('/intents', methods=['GET'])
     def intents():

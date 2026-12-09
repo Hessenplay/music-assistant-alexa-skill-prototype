@@ -92,37 +92,9 @@ def add_apl(response_builder, start_paused=False):
 
 
 def _get_metadata():
-    """Get metadata from shared_store or data.info.
-
-    shared_store is the primary source (set by MA push-url).
-    data.info is the fallback (set by data.get_latest()).
-    """
-    # Priority 1: shared_store (most reliable, set by MA)
-    try:
-        import shared_store
-        if shared_store._store:
-            store = shared_store._store
-            return {
-                "audioSources": store.get("streamUrl", ""),
-                "backgroundImageSource": store.get("imageUrl", ""),
-                "coverImageSource": store.get("imageUrl", ""),
-                "headerAttributionImage": "",
-                "headerTitle": "",
-                "headerSubtitle": "",
-                "primaryText": store.get("title", ""),
-                "secondaryText": _build_secondary_text(store)
-            }
-    except Exception as e:
-        logging.debug("shared_store read failed in APL: %s", e)
-
-    # Priority 2: data.info (fallback)
-    try:
-        if data.info and data.info.get("audioSources"):
-            return data.info
-    except Exception:
-        pass
-
-    return None
+    data.get_latest()
+    metadata = dict(data.info)
+    return metadata if metadata.get("audioSources") else None
 
 
 def _build_secondary_text(store):

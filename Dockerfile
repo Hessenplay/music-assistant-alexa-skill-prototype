@@ -157,6 +157,9 @@ COPY assets /app/assets
 # Copy top-level helper scripts so runtime can execute them (ask_create_skill.sh)
 COPY scripts /app/scripts
 COPY custom_components /app/custom_components
+COPY tests /app/tests
+RUN /app/venv/bin/python -m compileall -q /app/app /app/custom_components /app/tests && \
+    /app/venv/bin/python -m unittest discover -s /app/tests -v
 RUN chmod +x /app/scripts/ask_create_skill.sh /app/scripts/run.sh /app/scripts/export_addon_options.py /app/scripts/resolve_nabu_casa.py || true
 
 # Amazon Skill & Host Configuration

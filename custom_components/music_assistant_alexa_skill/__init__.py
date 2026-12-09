@@ -150,18 +150,30 @@ async def _discover_ma_stream_base(hass: HomeAssistant) -> str | None:
 
 
 async def _ma_stream_base(hass: HomeAssistant) -> str | None:
-    """Return the Music Assistant stream address, refreshing it about once a minute."""
+    """Serialize discovery; retry on missing server without using stale targets."""
     store = hass.data.setdefault(DOMAIN, {})
-    now = time.monotonic()
-    cached = store.get(_DATA_MA_BASE)
-    if cached and now - store.get(_DATA_MA_CHECKED, 0) < _MA_CACHE_SECONDS:
-        return cached
-    base = await _discover_ma_stream_base(hass)
-    store[_DATA_MA_CHECKED] = now
-    if base:
-        store[_DATA_MA_BASE] = base
+    lock = store.setdefault("ma_discovery_lock", asyncio.Lock())
+    async with lock:
+        now = time.monotonic()
+        cached = store.get(_DATA_MA_BASE)
+        if cached and now - store.get(_DATA_MA_CHECKED, 0) < _MA_CACHE_SECONDS:
+            return cached
+        if not cached and now - store.get(_DATA_MA_CHECKED, -1000) < 3:
+            return None
+        base = await _discover_ma_stream_base(hass)
+        store[_DATA_MA_CHECKED] = time.monotonic()
+        if base:
+            store[_DATA_MA_BASE] = base
+        else:
+            store.pop(_DATA_MA_BASE, None)
         return base
-    return cached
+
+
+def _stream_error(status, reason):
+    """Only coarse diagnostics, never the signed capability or upstream body."""
+    return web.Response(status=status, headers={"X-MA-Bridge-Error": reason,
+                                               "Cache-Control": "no-store"})
+
 
 
 async def _forward_skill(hass: HomeAssistant, request: web.Request) -> web.Response:
@@ -188,8 +200,8 @@ async def _forward_skill(hass: HomeAssistant, request: web.Request) -> web.Respo
                 body=payload,
                 content_type=resp.content_type or "application/json",
             )
-    except aiohttp.ClientError:
-        _LOGGER.exception("Music Assistant Alexa add-on did not respond")
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        _LOGGER.warning("Music Assistant Alexa app did not respond")
         return web.Response(status=502, text="Music Assistant Alexa add-on did not respond")
 
 
@@ -236,7 +248,7 @@ class StreamProxyView(HomeAssistantView):
         store = request.app["hass"].data.setdefault(DOMAIN, {})
         limiter = store.setdefault("stream_limiter", asyncio.Semaphore(16))
         if limiter.locked():
-            return web.Response(status=503)
+            return _stream_error(503, "stream_busy")
         async with limiter:
             return await self._proxy(request, path, include_body)
 
@@ -245,12 +257,12 @@ class StreamProxyView(HomeAssistantView):
         store = hass.data.get(DOMAIN, {})
         authorized = verify_stream(store.get(_DATA_SECRET), path, request.rel_url.raw_query_string)
         if authorized is None:
-            return web.Response(status=403)
+            return _stream_error(403, "unauthorized")
         suffix, query = authorized
 
         base = await _ma_stream_base(hass)
         if not base:
-            return web.Response(status=503, text="Music Assistant stream server was not found")
+            return _stream_error(503, "ma_not_found")
 
         upstream_url = base + suffix
         if query:
@@ -272,32 +284,28 @@ class StreamProxyView(HomeAssistantView):
                 timeout=timeout, allow_redirects=False, auto_decompress=False,
             ) as upstream:
                 if 300 <= upstream.status < 400:
-                    return web.Response(status=502)
+                    return _stream_error(502, "upstream_redirect")
+                if upstream.status >= 400:
+                    return _stream_error(upstream.status, "upstream_status")
                 response_headers = {
-                    key: value
-                    for key, value in upstream.headers.items()
-                    if key.lower() not in {
-                        "connection",
-                        "keep-alive",
-                        "proxy-authenticate",
-                        "proxy-authorization",
-                        "te",
-                        "trailers",
-                        "transfer-encoding",
-                        "upgrade",
-                    }
+                    key: value for key, value in upstream.headers.items()
+                    if key.lower() in {"content-type", "content-length", "content-range",
+                                       "content-encoding", "accept-ranges"}
                 }
+                response_headers["Cache-Control"] = "no-store"
                 stream = web.StreamResponse(status=upstream.status, headers=response_headers)
                 await stream.prepare(request)
                 if include_body and request.method != "HEAD":
                     async for chunk in upstream.content.iter_chunked(64 * 1024):
                         await stream.write(chunk)
                 return stream
-        except (aiohttp.ClientError, ConnectionError, ConnectionResetError, RuntimeError):
+        except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError, RuntimeError) as err:
             if stream is not None and stream.prepared:
                 return stream
-            _LOGGER.exception("Music Assistant stream server did not respond")
-            return web.Response(status=502, text="Music Assistant stream server did not respond")
+            store.pop(_DATA_MA_BASE, None)
+            store.pop(_DATA_MA_CHECKED, None)
+            _LOGGER.warning("Music Assistant stream server did not respond: %s", type(err).__name__)
+            return _stream_error(502, "upstream_unreachable")
 
 
 class RegisterView(HomeAssistantView):

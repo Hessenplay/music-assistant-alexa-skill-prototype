@@ -6,7 +6,8 @@ import json
 import music_assistant_api as ma_api
 import alexa_api as alexa_api
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
-from security import configured_skill_id, matches_skill, credentials_match, trusted_ingress
+from security import configured_skill_id, matches_skill, credentials_match, trusted_ingress, redact_diagnostics
+from skill.data import request_scope
 from env_secrets import get_env_secret
 import swagger_ui as maa_swagger
 from collections import deque
@@ -222,9 +223,9 @@ def _record_incoming_intent(response):
         try:
             logs = app.config.setdefault('INTENT_LOGS', [])
             entry = {
-                'incoming': g._incoming_alexa_payload,
+                'incoming': redact_diagnostics(g._incoming_alexa_payload),
                 'response_status': response.status_code,
-                'response_body': response.get_data(as_text=True),
+                'response_body': json.dumps(redact_diagnostics(response.get_json(silent=True))) if response.is_json else '[non-JSON response]',
                 'ts': getattr(g, '_incoming_alexa_ts', None)
             }
             logs.append(entry)
@@ -300,7 +301,8 @@ def invoke_skill():
     if not matches_skill(request.get_json(silent=True), expected):
         return jsonify({"error": "Invalid skill"}), 403
     # The SDK enforces Amazon signature and timestamp verification on every request.
-    return skill_adapter.dispatch_request()
+    with request_scope():
+        return skill_adapter.dispatch_request()
 
 
 # Expose OpenAPI spec and Swagger UI from the main app so docs are available
