@@ -7,6 +7,8 @@ import logging
 import threading
 import urllib.parse
 import requests
+from pathlib import Path
+from stream_security import sign as sign_bridge_stream
 from env_secrets import get_env_secret
 from typing import Dict, Optional
 from ask_sdk_model import Request, Response
@@ -94,14 +96,21 @@ def replace_ip_in_url(url, hostname):
     try:
         if hostname and _private_stream_origin(url):
             parsed = urllib.parse.urlsplit(url)
-            new_url = hostname.rstrip('/') + parsed.path
-            if parsed.query:
-                new_url += '?' + parsed.query
-            if parsed.fragment:
-                new_url += '#' + parsed.fragment
+            if os.environ.get("USE_NABU_CASA", "").lower() == "true":
+                secret = Path("/data/ma_bridge_secret").read_text().strip()
+                path, query = sign_bridge_stream(secret, urllib.parse.unquote(parsed.path), parsed.query)
+                new_url = hostname.rstrip("/") + path + "?" + query
+            else:
+                new_url = hostname.rstrip('/') + parsed.path
+                if parsed.query:
+                    new_url += '?' + parsed.query
+                if parsed.fragment:
+                    new_url += '#' + parsed.fragment
         else:
             new_url = url
-    except (re.error, ValueError):
+    except (re.error, ValueError, OSError):
+        if os.environ.get('USE_NABU_CASA', '').lower() == 'true':
+            raise ValueError('Unable to authorize Nabu Casa stream') from None
         return url.replace(' ', '%20')
     return new_url.replace(' ', '%20')
 

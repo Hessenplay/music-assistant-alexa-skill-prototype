@@ -6,7 +6,7 @@ import json
 import music_assistant_api as ma_api
 import alexa_api as alexa_api
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
-from werkzeug.middleware.proxy_fix import ProxyFix
+from security import configured_skill_id, matches_skill, credentials_match, trusted_ingress
 from env_secrets import get_env_secret
 import swagger_ui as maa_swagger
 from collections import deque
@@ -74,6 +74,7 @@ os.environ.setdefault('AWS_REGION', os.environ.get('AWS_DEFAULT_REGION', 'us-eas
 os.environ.setdefault('AWS_DEFAULT_REGION', os.environ.get('AWS_DEFAULT_REGION', 'us-east-1'))
 
 app = Flask(__name__)
+app.config.update(MAX_CONTENT_LENGTH=256 * 1024, ASK_SDK_VERIFY_SIGNATURE=True, ASK_SDK_VERIFY_TIMESTAMP=True)
 if _loaded_addon_options:
     app.logger.info('Loaded add-on options from /data/options.json: %s', _safe_options_for_log(_loaded_addon_options))
 # Optionally silence HTTP request logs (werkzeug/urllib3) when running
@@ -122,8 +123,9 @@ class BasicAuthMiddleware:
     def __call__(self, environ, start_response):
         user = get_env_secret('APP_USERNAME')
         pwd = get_env_secret('APP_PASSWORD')
-        if not user and not pwd:
-            return self.app(environ, start_response)
+        if not user or not pwd:
+            start_response('503 Service Unavailable', [('Content-Type', 'text/plain')])
+            return [b'API credentials not configured']
 
         auth = environ.get('HTTP_AUTHORIZATION')
         if auth and auth.startswith('Basic '):
@@ -131,7 +133,7 @@ class BasicAuthMiddleware:
                 token = auth.split(' ', 1)[1].strip()
                 decoded = base64.b64decode(token).decode('utf-8')
                 u, sep, p = decoded.partition(':')
-                if sep and u == user and p == pwd:
+                if sep and credentials_match(u, p, user, pwd):
                     return self.app(environ, start_response)
             except Exception:
                 pass
@@ -140,34 +142,7 @@ class BasicAuthMiddleware:
         return [b'Access denied']
 
 
-@app.before_request
-def _inject_simulator_signature_headers():
-    """If the incoming request is from the simulator and lacks Alexa
-    signature headers, allow simulator-provided fallbacks to be injected so
-    the ask-sdk verifier sees them. This is intended for local development
-    only.
-    """
-    try:
-        if request.path == '/' and request.method == 'POST':
-            # If real Signature headers are missing, accept simulator fallbacks
-            env = request.environ
-            if not request.headers.get('Signature'):
-                sim_sig = request.headers.get('X-Simulator-Signature') or request.args.get('sim_signature')
-                if sim_sig:
-                    env['HTTP_SIGNATURE'] = sim_sig
-            if not request.headers.get('SignatureCertChainUrl'):
-                sim_cert = request.headers.get('X-Simulator-CertUrl') or request.args.get('sim_cert')
-                if sim_cert:
-                    env['HTTP_SIGNATURECERTCHAINURL'] = sim_cert
-    except Exception:
-        pass
-
-# Respect X-Forwarded-* headers when running behind a reverse proxy so
-# `request.host_url` and `request.scheme` reflect the external client URL.
-# Apply ProxyFix to both apps before wiring the dispatcher.
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
-ma_app.wsgi_app = ProxyFix(ma_app.wsgi_app, x_for=1, x_proto=1, x_host=1)
-alexa_app.wsgi_app = ProxyFix(alexa_app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+# Do not trust client-supplied forwarding headers on the LAN API.
 ma_app.wsgi_app = BasicAuthMiddleware(ma_app.wsgi_app)
 alexa_app.wsgi_app = BasicAuthMiddleware(alexa_app.wsgi_app)
 app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {'/ma': ma_app.wsgi_app, '/alexa': alexa_app.wsgi_app})
@@ -188,16 +163,15 @@ def _check_app_basic_auth():
     # Home Assistant embeds the web UI in an iframe, which cannot show a
     # Basic Auth prompt. Ingress is already limited to Home Assistant admins.
     # /ma and /alexa keep requiring APP_USERNAME and APP_PASSWORD.
-    if ingress_prefix(request.headers.get('X-Ingress-Path')):
+    if trusted_ingress(request.environ):
         return None
     # Read credentials from secrets (APP_USERNAME/APP_PASSWORD)
     app_user = get_env_secret('APP_USERNAME')
     app_pass = get_env_secret('APP_PASSWORD')
-    # If no app credentials configured, do not enforce auth
-    if not app_user and not app_pass:
-        return None
+    if not app_user or not app_pass:
+        return Response('API credentials not configured', 503)
     auth = request.authorization
-    if not auth or auth.username != app_user or auth.password != app_pass:
+    if not auth or not credentials_match(auth.username, auth.password, app_user, app_pass):
         resp = Response('Access denied', 401)
         resp.headers['WWW-Authenticate'] = 'Basic realm="music-assistant-skill"'
         return resp
@@ -244,7 +218,7 @@ def _capture_incoming_intent():
 
 @app.after_request
 def _record_incoming_intent(response):
-    if getattr(g, '_incoming_alexa_payload', None) is not None:
+    if 200 <= response.status_code < 300 and getattr(g, '_incoming_alexa_payload', None) is not None:
         try:
             logs = app.config.setdefault('INTENT_LOGS', [])
             entry = {
@@ -273,10 +247,9 @@ app.config['INTENT_LOGS_MAXLEN'] = 500
 
 # Register endpoint blueprints moved out of app.py (status, invocations, simulator)
 try:
-    from endpoints import status_bp, invocations_bp, simulator_bp, devices_bp
+    from endpoints import status_bp, invocations_bp, devices_bp
     app.register_blueprint(status_bp)
     app.register_blueprint(invocations_bp)
-    app.register_blueprint(simulator_bp)
     app.register_blueprint(devices_bp)
 except Exception:
     app.logger.exception('Could not register endpoints blueprints (may be running in partial state)')
@@ -321,27 +294,14 @@ def root_redirect():
 
 @app.route("/", methods=["POST"])
 def invoke_skill():
-    # Allow simulator-originated requests to bypass signature/timestamp
-    # verification for local testing when the simulator provides a
-    # simulator-specific header. This creates a temporary handler with
-    # verification disabled and dispatches the request through it. For
-    # normal requests we keep the existing behavior.
-    try:
-        if request.headers.get('X-Simulator-Bypass') or request.headers.get('X-Simulator-Signature'):
-            try:
-                from ask_sdk_webservice_support.webservice_handler import WebserviceSkillHandler
-                from ask_sdk_webservice_support import verifier_constants
-                content = request.data.decode(verifier_constants.CHARACTER_ENCODING)
-                handler = WebserviceSkillHandler(skill_adapter._skill, verify_signature=False, verify_timestamp=False, verifiers=[])
-                response = handler.verify_request_and_dispatch(http_request_headers=request.headers, http_request_body=content)
-                return jsonify(response)
-            except Exception:
-                app.logger.exception('Simulator dispatch without verification failed')
-                # fallthrough to normal dispatch
-                pass
-    except Exception:
-        pass
+    expected = configured_skill_id()
+    if not expected:
+        return jsonify({"error": "Skill not configured"}), 503
+    if not matches_skill(request.get_json(silent=True), expected):
+        return jsonify({"error": "Invalid skill"}), 403
+    # The SDK enforces Amazon signature and timestamp verification on every request.
     return skill_adapter.dispatch_request()
+
 
 # Expose OpenAPI spec and Swagger UI from the main app so docs are available
 # at `/openapi.json` and `/docs` (keeps documentation separate from the API

@@ -153,15 +153,9 @@ if [ -n "$TO_DELETE" ]; then
   echo "Found existing Music Assistant skill(s): $TO_DELETE"
   # Convert to array
   read -r -a existing_arr <<< "$TO_DELETE"
-  # If more than one exists, delete extras (keep the first entry)
   if [ ${#existing_arr[@]} -gt 1 ]; then
-    echo "Multiple existing Music Assistant skills found; deleting extras and keeping first: ${existing_arr[0]}"
-    for ((i=1;i<${#existing_arr[@]};i++)); do
-      sid=${existing_arr[i]}
-      echo "Deleting extra existing skill $sid"
-      ask smapi delete-skill --skill-id "$sid" --profile "$PROFILE" --debug > "$TMP_DIR/delete_skill_${sid}.txt" 2>&1 || true
-      echo "WROTE $TMP_DIR/delete_skill_${sid}.txt"
-    done
+    echo "Multiple existing Music Assistant skills found; choose or remove duplicates manually." >&2
+    exit 7
   fi
   # Reuse the remaining existing skill instead of creating a new one
   SKILL_ID=${existing_arr[0]}
@@ -211,6 +205,13 @@ else
   echo "WROTE $UPDATE_OUT_FILE"
   echo "Rebuilt existing skill: $SKILL_ID"
 fi
+
+# Bind incoming requests to the skill created or selected by the authenticated ASK CLI.
+SKILL_ID_FILE="${ALEXA_SKILL_ID_FILE:-/data/alexa_skill_id}"
+umask 077
+mkdir -p "$(dirname "$SKILL_ID_FILE")"
+printf '%s\n' "$SKILL_ID" > "${SKILL_ID_FILE}.tmp"
+mv "${SKILL_ID_FILE}.tmp" "$SKILL_ID_FILE"
 
 # Note: enablement must happen after interaction models are uploaded and built.
 # We'll poll model build status (if we uploaded models) and then attempt enablement.

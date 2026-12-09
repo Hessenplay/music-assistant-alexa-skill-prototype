@@ -1,0 +1,7 @@
+# Security hardening candidate — not approved for deployment
+
+Base: e9048aa8b24cd72533a610c5a3bbd3454a7f088d. Version 0.0.45-beta.
+
+This candidate removes simulator bypass, requires the configured ASK skill ID and SDK verification, requires API credentials, checks actual Supervisor ingress peer, limits public traffic, and authorizes stream routes using scoped HMAC capabilities. The stream secret is generated locally and transferred over the authenticated HA registration API. No new firewall rules are required.
+
+Before installing or enabling Nabu Casa: run python -m unittest discover -s tests -v, compile Python and check shell scripts, build the add-on, test real Alexa signature rejection and acceptance, test direct LAN auth and HA ingress, confirm registration and audio streaming on 2.10.15, confirm AppArmor and dependency versions, confirm clean rollback and removal of public routes on disable. The add-on still requires write access to Home Assistant configuration and a Supervisor token; this remains a trust boundary. Expiring URLs are bearer capabilities; protect logs and backups. No live security tests have been completed. Do not merge or deploy before validation.

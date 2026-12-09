@@ -8,6 +8,9 @@ ignored. Home Assistant Cloud remote access must be connected.
 import json
 import shlex
 import socket
+import os
+import secrets
+from pathlib import Path
 import sys
 import time
 import urllib.error
@@ -51,11 +54,20 @@ def _addon_base_url():
     return f"http://{host}:{PORT}"
 
 
+def _stream_secret():
+    path = Path("/data/ma_bridge_secret")
+    if not path.exists():
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(secrets.token_hex(32) + "\n")
+    return path.read_text().strip()
+
+
 def _register():
     status, body = _request(
         "POST",
         REGISTER_PATH,
-        {"addon_base_url": _addon_base_url()},
+        {"addon_base_url": _addon_base_url(), "stream_signing_secret": _stream_secret()},
     )
     return status, body
 

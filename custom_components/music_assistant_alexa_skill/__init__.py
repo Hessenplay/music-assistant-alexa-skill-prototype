@@ -8,6 +8,7 @@ add-on and stream requests to Music Assistant port 8097.
 from __future__ import annotations
 
 import logging
+import asyncio
 import time
 from urllib.parse import quote, urlparse
 
@@ -19,6 +20,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import ADDON_PORT, DOMAIN, MA_STREAM_PORT, REGISTER_PATH, SKILL_PATH, STREAM_PATH
+
+from .stream_security import verify as verify_stream, valid_secret
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +41,7 @@ _HOP_BY_HOP = {
 _FORWARD_REQUEST_HEADERS = ("range", "if-range", "accept")
 
 _DATA_ADDON_URL = "addon_base_url"
+_DATA_SECRET = "stream_signing_secret"
 _DATA_MA_BASE = "ma_stream_base"
 _DATA_MA_CHECKED = "ma_stream_checked"
 _DATA_VIEW = "view_registered"
@@ -156,16 +160,18 @@ async def _forward_skill(hass: HomeAssistant, request: web.Request) -> web.Respo
     if not base:
         return web.Response(status=503, text="Music Assistant Alexa add-on is not registered")
 
-    body = await request.read()
-    headers = {
-        key: value
-        for key, value in request.headers.items()
-        if key.lower() not in _HOP_BY_HOP
-    }
+    if not request.headers.get("Signature") or not request.headers.get("SignatureCertChainUrl"):
+        return web.Response(status=403)
+    if request.content_length is not None and request.content_length > 256 * 1024:
+        return web.Response(status=413)
+    body = await request.content.readexactly(request.content_length) if request.content_length is not None else await request.read()
+    if len(body) > 256 * 1024:
+        return web.Response(status=413)
+    headers = {key: request.headers[key] for key in ("Signature", "SignatureCertChainUrl", "Content-Type") if key in request.headers}
     session = async_get_clientsession(hass)
     timeout = aiohttp.ClientTimeout(total=8)
     try:
-        async with session.post(f"{base}/", data=body, headers=headers, timeout=timeout) as resp:
+        async with session.post(f"{base}/", data=body, headers=headers, timeout=timeout, allow_redirects=False) as resp:
             payload = await resp.read()
             return web.Response(
                 status=resp.status,
@@ -190,7 +196,12 @@ class SkillProxyView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
-        return await _forward_skill(hass, request)
+        store = hass.data.setdefault(DOMAIN, {})
+        limiter = store.setdefault("skill_limiter", asyncio.Semaphore(8))
+        if limiter.locked():
+            return web.Response(status=503)
+        async with limiter:
+            return await _forward_skill(hass, request)
 
 
 class StreamProxyView(HomeAssistantView):
@@ -206,24 +217,34 @@ class StreamProxyView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request, path: str) -> web.StreamResponse:
-        return await self._proxy(request, path, include_body=True)
+        return await self._limited_proxy(request, path, include_body=True)
 
     async def head(self, request: web.Request, path: str) -> web.StreamResponse:
-        return await self._proxy(request, path, include_body=False)
+        return await self._limited_proxy(request, path, include_body=False)
+
+    async def _limited_proxy(self, request, path, include_body):
+        store = request.app["hass"].data.setdefault(DOMAIN, {})
+        limiter = store.setdefault("stream_limiter", asyncio.Semaphore(16))
+        if limiter.locked():
+            return web.Response(status=503)
+        async with limiter:
+            return await self._proxy(request, path, include_body)
 
     async def _proxy(self, request: web.Request, path: str, include_body: bool) -> web.StreamResponse:
         hass: HomeAssistant = request.app["hass"]
-        if any(part == ".." for part in path.split("/")):
-            return web.Response(status=400, text="invalid path")
+        store = hass.data.get(DOMAIN, {})
+        authorized = verify_stream(store.get(_DATA_SECRET), path, request.rel_url.raw_query_string)
+        if authorized is None:
+            return web.Response(status=403)
+        suffix, query = authorized
 
         base = await _ma_stream_base(hass)
         if not base:
             return web.Response(status=503, text="Music Assistant stream server was not found")
 
-        suffix = "/" + "/".join(quote(part, safe="") for part in path.split("/") if part)
         upstream_url = base + suffix
-        if request.query_string:
-            upstream_url += "?" + request.query_string
+        if query:
+            upstream_url += "?" + query
 
         headers = {
             key: value
@@ -231,15 +252,17 @@ class StreamProxyView(HomeAssistantView):
             if key.lower() in _FORWARD_REQUEST_HEADERS
         }
         session = async_get_clientsession(hass)
-        timeout = aiohttp.ClientTimeout(total=None, sock_connect=20, sock_read=None)
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=30)
         stream = None
         try:
             async with session.request(
                 request.method,
                 upstream_url,
                 headers=headers,
-                timeout=timeout,
+                timeout=timeout, allow_redirects=False, auto_decompress=False,
             ) as upstream:
+                if 300 <= upstream.status < 400:
+                    return web.Response(status=502)
                 response_headers = {
                     key: value
                     for key, value in upstream.headers.items()
@@ -274,7 +297,7 @@ class RegisterView(HomeAssistantView):
     name = "api:music_assistant_alexa_skill:register"
 
     async def get(self, request: web.Request) -> web.Response:
-        return await self._response(request, None)
+        return await self._response(request, None, None)
 
     async def post(self, request: web.Request) -> web.Response:
         try:
@@ -283,9 +306,9 @@ class RegisterView(HomeAssistantView):
             data = {}
         if not isinstance(data, dict):
             data = {}
-        return await self._response(request, data.get("addon_base_url"))
+        return await self._response(request, data.get("addon_base_url"), data.get("stream_signing_secret"))
 
-    async def _response(self, request: web.Request, addon_base_url: str | None) -> web.Response:
+    async def _response(self, request: web.Request, addon_base_url: str | None, secret: str | None) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
         user = request["hass_user"]
         if user is None or not user.is_admin:
@@ -295,12 +318,15 @@ class RegisterView(HomeAssistantView):
         if addon_base_url:
             if not _valid_addon_url(addon_base_url):
                 return self.json({"error": "invalid addon_base_url"}, status_code=400)
+            if not valid_secret(secret):
+                return self.json({"error": "invalid bridge secret"}, status_code=400)
+            store[_DATA_SECRET] = secret
             store[_DATA_ADDON_URL] = addon_base_url.rstrip("/")
             entries = hass.config_entries.async_entries(DOMAIN)
             if entries:
                 hass.config_entries.async_update_entry(
                     entries[0],
-                    options={**entries[0].options, _DATA_ADDON_URL: store[_DATA_ADDON_URL]},
+                    options={**entries[0].options, _DATA_ADDON_URL: store[_DATA_ADDON_URL], _DATA_SECRET: store[_DATA_SECRET]},
                 )
 
         remote = _remote_info(hass)
@@ -336,6 +362,9 @@ class RegisterView(HomeAssistantView):
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Register the public skill and stream views plus the add-on API."""
     store = hass.data.setdefault(DOMAIN, {})
+    secret = entry.options.get(_DATA_SECRET)
+    if valid_secret(secret):
+        store[_DATA_SECRET] = secret
     saved = entry.options.get(_DATA_ADDON_URL)
     if isinstance(saved, str) and _valid_addon_url(saved):
         store[_DATA_ADDON_URL] = saved.rstrip("/")

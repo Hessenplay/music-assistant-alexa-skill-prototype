@@ -1,0 +1,51 @@
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+from security import credentials_match, matches_skill, trusted_ingress
+from stream_security import sign, verify
+
+class SecurityTests(unittest.TestCase):
+    def test_skill_binding(self):
+        skill = "amzn1.ask.skill.12345678-1234-1234-1234-123456789abc"
+        body = {"context": {"System": {"application": {"applicationId": skill}}}}
+        self.assertTrue(matches_skill(body, skill))
+        self.assertFalse(matches_skill(body, ""))
+        self.assertFalse(matches_skill(body, "different"))
+        self.assertFalse(matches_skill({}, skill))
+        body["session"] = {"application": {"applicationId": "other"}}
+        self.assertFalse(matches_skill(body, skill))
+
+    def test_credentials_fail_closed(self):
+        self.assertFalse(credentials_match("", "", "", ""))
+        self.assertFalse(credentials_match("user", "bad", "user", "good"))
+        self.assertTrue(credentials_match("user", "good", "user", "good"))
+
+    def test_ingress_peer(self):
+        env = {"REMOTE_ADDR": "192.168.1.1", "HTTP_X_INGRESS_PATH": "/api/hassio_ingress/fake", "HTTP_X_FORWARDED_FOR": "172.30.32.2"}
+        self.assertFalse(trusted_ingress(env))
+        env["REMOTE_ADDR"] = "172.30.32.2"
+        self.assertTrue(trusted_ingress(env))
+
+    def test_stream_scope_and_expiry(self):
+        secret = "ab" * 32
+        path, query = sign(secret, "/flow/player/track", "a=1&b=2", now=1000)
+        self.assertEqual(verify(secret, path, query, now=1001), (path, "a=1&b=2"))
+        self.assertIsNone(verify(secret, path, query.replace("a=1", "a=2"), now=1001))
+        self.assertIsNone(verify(secret, "/flow/other/track", query, now=1001))
+        self.assertIsNone(verify(secret, path, "a=1", now=1001))
+        self.assertIsNone(verify(secret, path, query, now=87401))
+        self.assertIsNone(verify("cd"*32, path, query, now=1001))
+        self.assertIsNone(verify(secret, "/api/private", query, now=1001))
+        with self.assertRaises(ValueError):
+            sign(secret, "/flow/../private", "", now=1000)
+
+    def test_proxy_signer_matches(self):
+        self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
+                         (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())
+
+if __name__ == "__main__":
+    unittest.main()
