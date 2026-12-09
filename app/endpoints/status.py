@@ -1,3 +1,4 @@
+from security import redact_diagnostics
 from flask import Blueprint, request, jsonify, Response, current_app
 from markupsafe import escape
 import json
@@ -152,10 +153,10 @@ def _build_status_json():
             content_text = str(resp.content)
         try:
             parsed = json.loads(content_text)
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=False)
+            pretty = json.dumps(redact_diagnostics(parsed), indent=2, ensure_ascii=False)
             content_preview = escape(pretty)
         except Exception:
-            content_preview = escape(content_text)
+            content_preview = escape('[non-JSON response omitted]')
         if resp.ok:
             ma_api_html = (
                 f'<span class="led green"></span> Music Assistant API reachable ({resp.status_code}) — /ma/latest-url'
@@ -187,10 +188,10 @@ def _build_status_json():
             content_text = str(resp.content)
         try:
             parsed = json.loads(content_text)
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=False)
+            pretty = json.dumps(redact_diagnostics(parsed), indent=2, ensure_ascii=False)
             content_preview = escape(pretty)
         except Exception:
-            content_preview = escape(content_text)
+            content_preview = escape('[non-JSON response omitted]')
         if resp.ok:
             alexa_api_html = (
                 f'<span class="led green"></span> Alexa API reachable ({resp.status_code}) — /alexa/latest-url'
@@ -215,7 +216,7 @@ def _build_status_json():
     try:
         from skill import data as skill_data
         metadata_info = dict(skill_data.info)  # Create a copy
-        pretty_metadata = json.dumps(metadata_info, indent=2, ensure_ascii=False)
+        pretty_metadata = json.dumps(redact_diagnostics(metadata_info), indent=2, ensure_ascii=False)
         content_preview = escape(pretty_metadata)
         
         if metadata_info.get('audioSources') or metadata_info.get('primaryText'):
@@ -257,10 +258,10 @@ def _compute_ma_api_html(api_user=None, api_pass=None):
             content_text = str(resp.content)
         try:
             parsed = json.loads(content_text)
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=False)
+            pretty = json.dumps(redact_diagnostics(parsed), indent=2, ensure_ascii=False)
             content_preview = escape(pretty)
         except Exception:
-            content_preview = escape(content_text)
+            content_preview = escape('[non-JSON response omitted]')
         if resp.ok:
             return (
                 f'<span class="led green"></span> Music Assistant API reachable ({resp.status_code}) — /ma/latest-url'
@@ -294,10 +295,10 @@ def _compute_alexa_api_html(api_user=None, api_pass=None):
             content_text = str(resp.content)
         try:
             parsed = json.loads(content_text)
-            pretty = json.dumps(parsed, indent=2, ensure_ascii=False)
+            pretty = json.dumps(redact_diagnostics(parsed), indent=2, ensure_ascii=False)
             content_preview = escape(pretty)
         except Exception:
-            content_preview = escape(content_text)
+            content_preview = escape('[non-JSON response omitted]')
         if resp.ok:
             return (
                 f'<span class="led green"></span> Alexa API reachable ({resp.status_code}) — /alexa/latest-url'
@@ -347,7 +348,7 @@ def _compute_metadata_html():
         except Exception:
             pass  # If hostname replacement fails, show original URLs
         
-        pretty_metadata = json.dumps(metadata_info, indent=2, ensure_ascii=False)
+        pretty_metadata = json.dumps(redact_diagnostics(metadata_info), indent=2, ensure_ascii=False)
         content_preview = escape(pretty_metadata)
         
         if metadata_info.get('audioSources') or metadata_info.get('primaryText'):

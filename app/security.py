@@ -42,7 +42,8 @@ def redact_diagnostics(value):
     """Keep useful request types and device IDs but never store access capabilities."""
     if isinstance(value, dict):
         hidden = {"apiaccesstoken", "accesstoken", "refreshtoken", "token",
-                  "authorization", "password", "streamurl", "url"}
+                  "authorization", "password", "streamurl", "url", "userId".lower(),
+                  "sessionid", "audiosources", "backgroundimagesource", "coverimagesource", "imageurl"}
         return {key: ("[redacted]" if str(key).lower() in hidden else redact_diagnostics(item))
                 for key, item in value.items()}
     if isinstance(value, list):

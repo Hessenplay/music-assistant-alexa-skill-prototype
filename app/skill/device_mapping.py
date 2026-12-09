@@ -42,10 +42,11 @@ def load_mapping():
 def save_mapping(mapping):
     path = _path()
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with _lock:
             tmp_path = path + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
+            fd = os.open(tmp_path, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(mapping, f, indent=2, sort_keys=True)
             os.replace(tmp_path, path)
         return True

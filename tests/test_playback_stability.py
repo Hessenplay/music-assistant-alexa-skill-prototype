@@ -40,6 +40,11 @@ class StabilityTests(unittest.TestCase):
         result["title"] = "tampered"
         self.assertEqual(self.store.select_ma("Max Bad")["title"], "B")
 
+    def test_unknown_sessions_do_not_overwrite_each_other(self):
+        self.store.publish_ma({"streamUrl": "https://example.invalid/unknown/a"})
+        self.store.publish_ma({"streamUrl": "https://example.invalid/unknown/b"})
+        self.assertIsNone(self.store.select_ma())
+
     def test_session_age_and_restart(self):
         self.store.publish_ma(self.a)
         self.now = 121

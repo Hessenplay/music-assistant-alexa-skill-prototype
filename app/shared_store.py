@@ -41,13 +41,17 @@ class StreamStore:
         self._version = 0
 
     def publish_ma(self, payload):
-        key = payload.get("player_id") or stream_player_id(payload["streamUrl"])
+        player_id = payload.get("player_id") or stream_player_id(payload["streamUrl"])
+        # Unknown routes are kept separate rather than sharing a None-key.
+        # Strip the expiring capability query from the fallback identity.
+        parsed = urlsplit(payload["streamUrl"])
+        key = player_id or ("unmapped", parsed.netloc, parsed.path)
         with self._lock:
             now = self._clock()
             self._sessions = {k: v for k, v in self._sessions.items()
                               if now - v[0] <= MAPPED_MAX_AGE}
             self._version += 1
-            snapshot = {**payload, "player_id": key, "version": self._version,
+            snapshot = {**payload, "player_id": player_id, "version": self._version,
                         "timestamp": time()}
             self._sessions[key] = (now, snapshot)
             if len(self._sessions) > MAX_SESSIONS:

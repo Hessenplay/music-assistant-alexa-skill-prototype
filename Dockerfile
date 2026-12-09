@@ -25,12 +25,16 @@ RUN apt-get update && \
 WORKDIR /app
 
 # Copy only requirements first, then install dependencies
-COPY app/requirements.txt /app/requirements.txt
+COPY app/requirements.txt app/requirements.lock /app/
 RUN python3.12 -m venv venv && \
     . venv/bin/activate && \
     pip install --upgrade pip && \
-    pip install -r requirements.txt && \
-    pip install debugpy
+    pip install -r requirements.lock && \
+    pip check
+
+# Debug tooling is optional and is never installed in normal production builds.
+ARG DEBUG_PORT=0
+RUN if [ "$DEBUG_PORT" != "0" ]; then /app/venv/bin/pip install debugpy; fi
 
 # Apply verifier.py patch inside the venv so the container runtime has the fix
 RUN /app/venv/bin/python - <<'PY'
