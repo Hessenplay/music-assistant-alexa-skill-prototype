@@ -1,6 +1,6 @@
 name: Music Assistant - Alexa Command Patch
 version: "2.10.15-p1"
-slug: music_assistant_alexa_patched
+slug: alexa_patched_music_assistant
 description: Official Music Assistant 2.10.15 with an optional Alexa playback command.
 url: https://github.com/Hessenplay/music-assistant-alexa-skill-prototype/tree/feature/ma-play-command-patch/music_assistant_alexa_patched
 arch:
@@ -22,7 +22,9 @@ panel_title: Music Assistant (Alexa Patch)
 panel_admin: false
 uart: false
 apparmor: true
+boot: manual
 map:
+  - share:ro
   - media:rw
   - ssl:ro
 init: false

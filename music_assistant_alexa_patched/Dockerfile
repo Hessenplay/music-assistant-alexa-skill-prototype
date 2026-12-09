@@ -12,3 +12,9 @@ COPY apply_patch.py /tmp/ma-alexa-command-patch.py
 RUN /app/venv/bin/python /tmp/ma-alexa-command-patch.py && \
     /app/venv/bin/python -m compileall -q -f /app/venv/lib/python*/site-packages/music_assistant/providers/alexa && \
     rm /tmp/ma-alexa-command-patch.py
+
+COPY import_backup.py /usr/local/lib/ma-alexa-import.py
+COPY entrypoint.sh /usr/local/bin/ma-alexa-patched-entrypoint.sh
+RUN chmod 755 /usr/local/bin/ma-alexa-patched-entrypoint.sh && \
+    /app/venv/bin/python -m py_compile /usr/local/lib/ma-alexa-import.py
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/usr/local/bin/ma-alexa-patched-entrypoint.sh", "--data-dir", "/data", "--cache-dir", "/data/.cache"]
