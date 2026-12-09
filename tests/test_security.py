@@ -43,6 +43,15 @@ class SecurityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sign(secret, "/flow/../private", "", now=1000)
 
+    def test_status_checks_use_local_endpoints(self):
+        import ast
+        source = (ROOT / "app/endpoints/status.py").read_text()
+        self.assertNotIn("request.host_url", source)
+        tree = ast.parse(source)
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_local_api_url"]
+        self.assertEqual(len(calls), 4)
+        self.assertTrue(all(isinstance(node.args[0], ast.Constant) and node.args[0].value in ("/ma/latest-url", "/alexa/latest-url") for node in calls))
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())

@@ -16,6 +16,12 @@ from setup_helpers import has_functional_cli_config
 status_bp = Blueprint('status_bp', __name__)
 
 
+def _local_api_url(path):
+    """Never derive internal API destinations from the incoming Host header."""
+    return f'http://127.0.0.1:{int(os.environ.get("PORT", "5000"))}{path}'
+
+
+
 def _endpoint_identity(value):
     """Compare skill endpoints by host and path, ignoring a trailing slash."""
     raw = (value or '').strip().rstrip('/')
@@ -136,10 +142,10 @@ def _build_status_json():
         skill_ask_html = f'<span class="muted">ASK check error: {escape(str(e))}</span>'
 
     # MA API check
-    endpoint_url = request.host_url.rstrip('/') + '/ma/latest-url'
+    endpoint_url = _local_api_url('/ma/latest-url')
     try:
         auth = (api_user, api_pass) if api_user and api_pass else None
-        resp = requests.get(endpoint_url, timeout=2, auth=auth)
+        resp = requests.get(endpoint_url, timeout=2, auth=auth, allow_redirects=False)
         try:
             content_text = resp.content.decode('utf-8', errors='replace')
         except Exception:
@@ -168,13 +174,13 @@ def _build_status_json():
                 f"{content_preview}</pre>"
             )
     except RequestException as e:
-        ma_api_html = f'<span class="led red"></span> Error: {str(e)}'
+        ma_api_html = f'<span class="led red"></span> Error: {escape(str(e))}'
 
     # Alexa API check
-    alexa_endpoint = request.host_url.rstrip('/') + '/alexa/latest-url'
+    alexa_endpoint = _local_api_url('/alexa/latest-url')
     try:
         auth = (api_user, api_pass) if api_user and api_pass else None
-        resp = requests.get(alexa_endpoint, timeout=2, auth=auth)
+        resp = requests.get(alexa_endpoint, timeout=2, auth=auth, allow_redirects=False)
         try:
             content_text = resp.content.decode('utf-8', errors='replace')
         except Exception:
@@ -203,7 +209,7 @@ def _build_status_json():
                 f"{content_preview}</pre>"
             )
     except RequestException as e:
-        alexa_api_html = f'<span class="led red"></span> Error: {str(e)}'
+        alexa_api_html = f'<span class="led red"></span> Error: {escape(str(e))}'
 
     # Metadata Refresh display (APL updates)
     try:
@@ -241,10 +247,10 @@ def _build_status_json():
 def _compute_ma_api_html(api_user=None, api_pass=None):
     api_user = api_user or get_env_secret('APP_USERNAME')
     api_pass = api_pass or get_env_secret('APP_PASSWORD')
-    endpoint_url = (request.host_url.rstrip('/') if request else '') + '/ma/latest-url'
+    endpoint_url = _local_api_url('/ma/latest-url')
     try:
         auth = (api_user, api_pass) if api_user and api_pass else None
-        resp = requests.get(endpoint_url, timeout=2, auth=auth)
+        resp = requests.get(endpoint_url, timeout=2, auth=auth, allow_redirects=False)
         try:
             content_text = resp.content.decode('utf-8', errors='replace')
         except Exception:
@@ -272,16 +278,16 @@ def _compute_ma_api_html(api_user=None, api_pass=None):
             f"{content_preview}</pre>"
         )
     except RequestException as e:
-        return f'<span class="led red"></span> Error: {str(e)}'
+        return f'<span class="led red"></span> Error: {escape(str(e))}'
 
 
 def _compute_alexa_api_html(api_user=None, api_pass=None):
     api_user = api_user or get_env_secret('APP_USERNAME')
     api_pass = api_pass or get_env_secret('APP_PASSWORD')
-    alexa_endpoint = (request.host_url.rstrip('/') if request else '') + '/alexa/latest-url'
+    alexa_endpoint = _local_api_url('/alexa/latest-url')
     try:
         auth = (api_user, api_pass) if api_user and api_pass else None
-        resp = requests.get(alexa_endpoint, timeout=2, auth=auth)
+        resp = requests.get(alexa_endpoint, timeout=2, auth=auth, allow_redirects=False)
         try:
             content_text = resp.content.decode('utf-8', errors='replace')
         except Exception:
@@ -309,7 +315,7 @@ def _compute_alexa_api_html(api_user=None, api_pass=None):
             f"{content_preview}</pre>"
         )
     except RequestException as e:
-        return f'<span class="led red"></span> Error: {str(e)}'
+        return f'<span class="led red"></span> Error: {escape(str(e))}'
 
 
 @status_bp.route('/status/ma', methods=['GET'])
