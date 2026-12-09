@@ -8,7 +8,7 @@
         __CREDENTIALS_HTML__
         <div><button id="setup-start">Start Setup</button></div>
         <div id="auth-area" style="display:none;margin-top:8px">
-            <div><a id="auth-link" href="#" target="_blank">Open authorization page</a></div>
+            <div><a id="auth-link" href="#" target="_blank" rel="noopener noreferrer">Open authorization page</a></div>
             <div id="code-entry" style="display:none">
                 <form id="code-form"><input id="auth-code" name="code" type="password" autocomplete="one-time-code"/><button>Submit Code</button></form>
                 <div id="code-result"></div>
@@ -55,7 +55,6 @@
                 authLink.href = initialAuth;
                 authLink.textContent = 'Open authorization page';
                 codeEntry.style.display='block';
-                if(!authOpened){ try{ window.open(initialAuth, '_blank'); authOpened = true; }catch(e){} }
             }
             // Start adaptive polling loop
             pollLogs();
@@ -89,7 +88,6 @@
                     authLink.href = j.auth_url;
                     authLink.textContent = 'Open authorization page';
                     codeEntry.style.display='block';
-                    if(!authOpened){ try{ window.open(j.auth_url, '_blank'); authOpened = true; }catch(e){} }
                 }
                 // Schedule next poll: more frequent when active, otherwise back off
                 const next = j.active ? 3000 : 15000;

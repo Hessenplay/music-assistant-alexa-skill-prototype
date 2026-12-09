@@ -9,3 +9,7 @@ Before installing or enabling Nabu Casa: run python -m unittest discover -s test
 ## 0.0.46-beta
 
 Local browser validation uncovered Host-derived status API requests. Use fixed loopback endpoints for all four checks and disallow HTTP redirects; this avoids sending Basic Auth credentials to an external hostname. Runtime validation pending. Keep Nabu Casa disabled until completed.
+
+## 0.0.47-beta
+
+Restrict setup authorization link to ASK output with the HTTPS Login with Amazon authorization endpoint. Do not automatically open links. Regression test added; runtime validation pending.

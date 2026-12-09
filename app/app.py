@@ -320,31 +320,8 @@ def docs():
 def setup_ui():
     # Embed current logs and detected auth URL so the page shows state immediately
     initial_logs = list(_setup_logs)
-    auth_url = None
-    try:
-        for ln in initial_logs:
-            try:
-                m = re.search(r"(https?://[^\s'\"]+)", ln)
-                if m:
-                    auth_url = m.group(1)
-                    break
-            except Exception:
-                try:
-                    if isinstance(ln, str) and ln.strip().startswith('['):
-                        arr = json.loads(ln)
-                        if isinstance(arr, list):
-                            for item in arr:
-                                mm = re.search(r"(https?://[^\s'\"]+)", str(item))
-                                if mm:
-                                    auth_url = mm.group(1)
-                                    break
-                            if auth_url:
-                                break
-                except Exception:
-                    pass
-                continue
-    except Exception:
-        auth_url = None
+    from setup_helpers import find_ask_authorization_url
+    auth_url = find_ask_authorization_url(initial_logs)
 
     # Suppress auth URL when functional credentials already exist.
     try:

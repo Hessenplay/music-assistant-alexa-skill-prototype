@@ -176,3 +176,21 @@ def read_master_loop(master_fd, enqueue_func, prefix=None):
                 enqueue_func(text)
     except Exception as e:
         enqueue_func(f"[pty reader error] {e}")
+
+
+def find_ask_authorization_url(logs):
+    """Only select an HTTPS Login with Amazon authorization endpoint."""
+    from urllib.parse import urlsplit, parse_qs
+    for line in reversed(list(logs)):
+        if not str(line).startswith('[ASK]'):
+            continue
+        for candidate in re.findall(r'https://[^\s\'"<>]+', str(line)):
+            try:
+                url = urlsplit(candidate)
+                query = parse_qs(url.query)
+                if (url.netloc in ('www.amazon.com', 'amazon.com') and url.path == '/ap/oa'
+                        and query.get('client_id') and query.get('response_type') == ['code']):
+                    return candidate
+            except ValueError:
+                continue
+    return None

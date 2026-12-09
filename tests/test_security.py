@@ -52,6 +52,14 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(len(calls), 4)
         self.assertTrue(all(isinstance(node.args[0], ast.Constant) and node.args[0].value in ("/ma/latest-url", "/alexa/latest-url") for node in calls))
 
+    def test_authorization_url_selection(self):
+        from setup_helpers import find_ask_authorization_url
+        endpoint = "https://example.ui.nabu.casa/api/music_assistant_alexa_skill"
+        valid = "https://www.amazon.com/ap/oa?client_id=example&response_type=code"
+        self.assertIsNone(find_ask_authorization_url(["Received endpoint=" + endpoint]))
+        self.assertIsNone(find_ask_authorization_url(["[ASK] https://www.amazon.com.evil.example/ap/oa?client_id=example&response_type=code"]))
+        self.assertEqual(find_ask_authorization_url(["Received endpoint=" + endpoint, "[ASK] " + valid]), valid)
+
     def test_proxy_signer_matches(self):
         self.assertEqual((ROOT/"app/stream_security.py").read_bytes(),
                          (ROOT/"custom_components/music_assistant_alexa_skill/stream_security.py").read_bytes())
