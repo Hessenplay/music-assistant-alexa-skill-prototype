@@ -119,6 +119,12 @@ def _candidate(item, media_type, providers, explicit_provider):
     # treat a library URI as proof that an explicitly requested provider plays.
     if explicit_provider and (not domain or normalize(domain) != normalize(explicit_provider)):
         return None
+    # MA may expose domain-form URIs for a known instance. Preserve the selected
+    # instance across confirmation instead of letting the server pick another account.
+    if explicit_provider and provider_id in providers and provider_id != domain:
+        prefix = f"{domain}://{media_type}/"
+        if uri.startswith(prefix):
+            uri = f"{provider_id}://{media_type}/" + uri[len(prefix):]
     return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "", explicit_provider or "")
 
 
