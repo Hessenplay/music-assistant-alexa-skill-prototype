@@ -114,6 +114,31 @@ class HandlerTests(unittest.TestCase):
         self.assertIn("Live", response.output_speech.ssml)
         self.assertIn("&lt;", vh.say(request("SearchMediaIntent"), "<test>", "<test>").output_speech.ssml)
 
+    def test_qualified_remote_requires_confirmation(self):
+        self.lookup.return_value = ma_search.SearchResponse("ok", (A,), "Studio", ("Studio",), "Studio", "Schlafzimmer")
+        with patch.object(vh.device_mapping, "load_mapping", return_value={"echo":"Bad","echo2":"Studio"}):
+            response = self.handler.handle(request("SearchTrackIntent", "Hello von Adele über Spotify im Schlafzimmer"))
+            self.assertFalse(response.should_end_session)
+            self.assertIn("Schlafzimmer", response.output_speech.ssml)
+            self.dispatch.assert_not_called()
+            self.lookup.assert_called_once_with("Bad","Hello","track",provider="Spotify",creator="Adele",
+                room="Schlafzimmer",allowed=("Bad","Studio"),podcast=None)
+            self.handler.handle(request("ChooseMediaIntent","1","r2"))
+        self.dispatch.assert_called_once_with("Studio","Studio",("Studio",),A)
+
+    def test_remote_unpaired_before_choice_rejected(self):
+        self.lookup.return_value = ma_search.SearchResponse("ok", (A,), "Studio", ("Studio",), "Studio", "Schlafzimmer")
+        with patch.object(vh.device_mapping, "load_mapping", return_value={"echo":"Bad","echo2":"Studio"}):
+            self.handler.handle(request("SearchTrackIntent", "Hello im Schlafzimmer"))
+        with patch.object(vh.device_mapping, "load_mapping", return_value={"echo":"Bad"}):
+            self.handler.handle(request("ChooseMediaIntent","1","r2"))
+        self.dispatch.assert_not_called()
+
+    def test_generic_search_preserves_reserved_words_in_title(self):
+        self.lookup.return_value = ma_search.SearchResponse("ok", (), "Bad", ("Bad",))
+        self.handler.handle(request("SearchMediaIntent", "Tanz im Regen"))
+        self.lookup.assert_called_once_with("Bad","Tanz im Regen",None)
+
     def test_truncated_result_never_dispatches(self):
         self.lookup.return_value = ma_search.SearchResponse("refine", (A,), "Bad", ("Bad",))
         self.handler.handle(request("SearchTrackIntent", "Hello"))
