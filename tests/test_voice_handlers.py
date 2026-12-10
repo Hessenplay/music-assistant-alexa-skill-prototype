@@ -139,6 +139,61 @@ class HandlerTests(unittest.TestCase):
         self.handler.handle(request("SearchMediaIntent", "Tanz im Regen"))
         self.lookup.assert_called_once_with("Bad","Tanz im Regen",None)
 
+    def test_repeat_and_reject_do_not_mutate_queue(self):
+        first = self.handler.handle(request("SearchTrackIntent", "Hello"))
+        repeated = self.handler.handle(request("RepeatMediaChoicesIntent", rid="r2"))
+        self.assertEqual(first.output_speech.ssml, repeated.output_speech.ssml)
+        self.handler.handle(request("RejectMediaChoicesIntent", rid="r3"))
+        self.handler.handle(request("ChooseMediaIntent","1","r4"))
+        self.dispatch.assert_not_called()
+
+    def test_named_creator_consumed_once(self):
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        self.handler.handle(request("ChooseCreatorIntent","Adele","r2"))
+        self.handler.handle(request("ChooseCreatorIntent","Adele","r3"))
+        self.dispatch.assert_called_once_with("Bad","Bad",("Bad",),A)
+
+    def test_ambiguous_named_creator_keeps_choices(self):
+        self.lookup.return_value = ma_search.SearchResponse("ok", (A,C), "Bad", ("Bad",))
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        r = self.handler.handle(request("ChooseCreatorIntent","Adele","r2"))
+        self.assertFalse(r.should_end_session)
+        self.dispatch.assert_not_called()
+        self.handler.handle(request("ChooseLiveVersionIntent",rid="r3"))
+        self.dispatch.assert_called_once_with("Bad","Bad",("Bad",),C)
+
+    def test_provider_refinement_keeps_target_and_requires_confirmation(self):
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        tidal = Candidate("tidal://track/4","track","Hello","Adele","tidal")
+        self.lookup.return_value = ma_search.SearchResponse("ok",(tidal,),"Bad",("Bad",))
+        r = self.handler.handle(request("RefineProviderIntent","Tidal","r2"))
+        self.assertFalse(r.should_end_session)
+        self.dispatch.assert_not_called()
+        self.lookup.assert_called_with("Bad","Hello","track",provider="Tidal",creator=None,
+                                       room=None,allowed=(),podcast=None)
+        self.handler.handle(request("ChooseMediaIntent","1","r3"))
+        self.dispatch.assert_called_once_with("Bad","Bad",("Bad",),tidal)
+
+    def test_provider_refinement_rejects_changed_group(self):
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        self.lookup.return_value = ma_search.SearchResponse("ok",(A,),"Group",("Bad","Group"))
+        self.handler.handle(request("RefineProviderIntent","Spotify","r2"))
+        self.handler.handle(request("ChooseMediaIntent","1","r3"))
+        self.dispatch.assert_not_called()
+
+    def test_failed_refinement_invalidates_previous_choices(self):
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        self.lookup.return_value = ma_search.SearchResponse("provider_unavailable")
+        self.handler.handle(request("RefineProviderIntent","Tidal","r2"))
+        self.handler.handle(request("ChooseMediaIntent","1","r3"))
+        self.dispatch.assert_not_called()
+
+    def test_search_timeout_does_not_dispatch(self):
+        self.lookup.return_value = ma_search.SearchResponse("timeout")
+        r = self.handler.handle(request("SearchTrackIntent","Hello"))
+        self.assertIn("zu lange",r.output_speech.ssml)
+        self.dispatch.assert_not_called()
+
     def test_truncated_result_never_dispatches(self):
         self.lookup.return_value = ma_search.SearchResponse("refine", (A,), "Bad", ("Bad",))
         self.handler.handle(request("SearchTrackIntent", "Hello"))
