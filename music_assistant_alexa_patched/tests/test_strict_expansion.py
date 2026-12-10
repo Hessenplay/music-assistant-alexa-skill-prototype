@@ -62,7 +62,7 @@ class ExpansionTests(IsolatedAsyncioTestCase):
     def setUp(self):
         self.provider=Provider()
         self.ctrl=NS(mass=NS(get_provider=Mock(return_value=self.provider),
-                             music=NS(get_resume_position=AsyncMock(return_value=(False,1234)))),
+                             music=NS(providers=[self.provider],get_resume_position=AsyncMock(return_value=(False,1234)))),
                      _media_resolver=NS(_set_episode_resume_point=AsyncMock()))
         self.user.return_value=None
         self.parse.return_value=("album","sp","album")
@@ -82,6 +82,19 @@ class ExpansionTests(IsolatedAsyncioTestCase):
         with self.assertRaises(NotFound):
             await self.source(self.ctrl,"other_sp://album/album","spotify")
         self.provider.get_album.assert_not_awaited()
+
+    async def test_domain_only_uri_requires_unique_permitted_account(self):
+        self.parse.return_value=("album","spotify","album")
+        other=Provider()
+        other.instance_id="sp2"
+        self.ctrl.mass.music.providers.append(other)
+        with self.assertRaises(Invalid):
+            await self.source(self.ctrl,"spotify://album/album","spotify")
+        self.provider.get_album.assert_not_awaited()
+        other.get_album.assert_not_awaited()
+        self.user.return_value=NS(provider_filter=["sp"])
+        _,p=await self.source(self.ctrl,"spotify://album/album","spotify")
+        self.assertIs(p,self.provider)
 
     async def test_album_order_and_original_objects_unchanged(self):
         m1=media("one",position=1,mappings={Mapping("one"),Mapping("one","tidal","td")})
