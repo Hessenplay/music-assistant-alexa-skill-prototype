@@ -168,6 +168,18 @@
             "cancel search",
             "cancel selection"
           ]
+        },
+        {
+          "name": "SearchPodcastEpisodeIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "play podcast episode {query}"
+          ]
         }
       ],
       "types": []
