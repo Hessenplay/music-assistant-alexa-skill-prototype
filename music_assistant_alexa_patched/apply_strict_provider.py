@@ -58,7 +58,7 @@ def controller_patch(source):
                     or len(required_provider) > 80
                     or required_provider != required_provider.strip().lower()
                     or not isinstance(media, str) or option != QueueOption.REPLACE
-                    or radio_mode or start_item is not None):
+                    or radio_mode or start_item is not None or sort_by is not None):
                 raise InvalidDataError("Invalid strict provider request")
             media_type, _, _ = await parse_uri(media)
             if media_type not in (MediaType.TRACK, MediaType.RADIO, MediaType.PODCAST_EPISODE,
@@ -91,6 +91,7 @@ def loader_patch(source):
         user = get_current_user()
         if (not isinstance(provider, MusicProvider) or not provider.available
                 or provider.domain != required_provider
+                or provider_id not in (provider.instance_id, provider.domain)
                 or (user and user.provider_filter and provider.instance_id not in user.provider_filter)):
             raise MediaNotFoundError("Required provider unavailable or not permitted")
         getters = {
@@ -288,7 +289,8 @@ def audio_patch(source):
                 candidates = [(mapping, provider) for mapping, provider in candidates
                               if mapping.provider_domain == required_provider
                               and provider.domain == required_provider
-                              and (not required_instance or provider.instance_id == required_instance)]
+                              and (not required_instance or (provider.instance_id == required_instance
+                                   and mapping.provider_instance == required_instance))]
             streamdetails = await self._request_streamdetails(candidates, media_item.media_type)''')
     source = once(source, '''            # work out how to handle radio stream
             await self._resolve_radio_stream_details(streamdetails)''', '''            if required_provider is not None:
@@ -312,7 +314,8 @@ def audio_patch(source):
         initial_streamdetails = queue_item.streamdetails''')
     source = once(source, '''            if mapping.available
             for provider in self._get_mapping_providers(mapping)
-        }''', '''            if mapping.available and (required_provider is None or mapping.provider_domain == required_provider)
+        }''', '''            if mapping.available and (required_provider is None or (mapping.provider_domain == required_provider
+                and (not required_instance or mapping.provider_instance == required_instance)))
             for provider in self._get_mapping_providers(mapping)
             if required_provider is None or (provider.domain == required_provider
                 and (not required_instance or provider.instance_id == required_instance))
