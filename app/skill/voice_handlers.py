@@ -216,7 +216,7 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if selection.status == "exact" and intent != "SearchMediaIntent" and not parsed.qualified and len(result.members) == 1:
             return play(h, physical, result.target, result.members, selection.candidates[0])
         candidates = selection.candidates
-        if any(c.required_provider for c in candidates):
+        if not ma_search.strict_selection_supported(result, candidates):
             return provider_blocked(h, candidates)
         if len({normalize(describe(c, True)) for c in candidates}) != len(candidates):
             return say(h, "Die Treffer lassen sich nicht eindeutig unterscheiden. Bitte suche genauer.",
@@ -255,7 +255,7 @@ class VoiceSearchHandler(AbstractRequestHandler):
             dialogues.cancel(device, session)
             return say(h, "Keine eindeutige neue Auswahl. Bitte suche erneut.",
                        "No distinct new selection. Please search again.")
-        if any(c.required_provider for c in selection.candidates):
+        if not ma_search.strict_selection_supported(result, selection.candidates):
             dialogues.cancel(device, session)
             return provider_blocked(h, selection.candidates)
         if not dialogues.revise(device, session, d, selection.candidates, parsed):
