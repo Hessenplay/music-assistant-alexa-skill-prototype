@@ -104,8 +104,17 @@ def loader_patch(source):
     async def _handle_play_media(''', '''    async def _strict_source(self, uri, required_provider):
         """Resolve the selected provider URI directly, not a merged library object."""
         kind, provider_id, item_id = await parse_uri(uri)
-        provider = self.mass.get_provider(provider_id)
         user = get_current_user()
+        if provider_id == required_provider:
+            # A domain-only URI cannot choose arbitrarily between two permitted accounts.
+            eligible = [p for p in self.mass.music.providers if p.domain == required_provider
+                        and p.available and (not user or not user.provider_filter
+                        or p.instance_id in user.provider_filter)]
+            if len(eligible) != 1:
+                raise InvalidDataError("Strict provider account is not unique")
+            provider = eligible[0]
+        else:
+            provider = self.mass.get_provider(provider_id)
         if (not isinstance(provider, MusicProvider) or not provider.available
                 or provider.domain != required_provider
                 or provider_id not in (provider.instance_id, provider.domain)
@@ -224,6 +233,11 @@ def loader_patch(source):
                         else:
                             resolved_items = await self._media_resolver._resolve_media_items(
                             media_item,''')
+    source = once(source, '''                except (MusicAssistantError, ZeroDivisionError) as err:
+                    self.logger.warning("Skipping %s: %s", item, err)''', '''                except (MusicAssistantError, ZeroDivisionError) as err:
+                    if required_provider is not None:
+                        raise
+                    self.logger.warning("Skipping %s: %s", item, err)''')
     source = once(source, '''        # the request resolved in time, so the queue plays for this user from here on''', '''        strict_items = None
         if required_provider is not None:
             if not media_items or any(is_dynamic_source(x) for x in source_items):
