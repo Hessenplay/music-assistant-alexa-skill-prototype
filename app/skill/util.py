@@ -106,12 +106,17 @@ def audio_data(request):
 
 
 def push_alexa_metadata(url):
+    player_id, version = data.current_target()
+    if not player_id or version is None:
+        return
     store.publish_alexa({
+        'player_id': player_id,
+        'ma_version': version,
         'streamUrl': url,
         'title': data.info.get("primaryText"),
         'secondary': data.info.get("secondaryText"),
         'imageUrl': data.info.get("coverImageSource"),
-    })
+    }, expected_version=version)
 
 
 def play(url, offset, text, response_builder, supports_apl=False, announce_errors=True, device_id=None):
@@ -161,7 +166,7 @@ def play(url, offset, text, response_builder, supports_apl=False, announce_error
                     response_builder.speak(message).set_should_end_session(True)
                 return response_builder.response
 
-        token = ledger.issue(device_id, url, offset=offset)
+        token = ledger.issue(device_id, url, player_id=data.current_target()[0], offset=offset)
         logging.info("Playback directive trace=%s requested_ms=%s", token[:12], offset)
         response_builder.add_directive(
             PlayDirective(
