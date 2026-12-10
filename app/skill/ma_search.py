@@ -86,7 +86,7 @@ def _candidate(item, media_type, providers, explicit_provider):
     # treat a library URI as proof that an explicitly requested provider plays.
     if explicit_provider and (not domain or normalize(domain) != normalize(explicit_provider)):
         return None
-    return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "")
+    return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "", explicit_provider or "")
 
 
 async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None, group=None):
@@ -214,6 +214,10 @@ async def _play_selected(client, physical_player, target, members, candidate, di
     """
     if not physical_player or not target or not members or not isinstance(candidate, Candidate):
         return "invalid"
+    # MA 2.10.15 may resolve a provider URI to a merged library item and
+    # discover alternate streams on capacity failure. No strict API exists.
+    if candidate.required_provider:
+        return "provider_lock_unsupported"
     scope = active_scope(physical_player, await client.send_command("players/all"))
     if scope is None or scope[0] != target or tuple(sorted(scope[1])) != tuple(members):
         return "target_changed"
@@ -234,6 +238,8 @@ async def _run_play(server, token, *args):
 
 
 def play_selected(physical_player, target, members, candidate):
+    if isinstance(candidate, Candidate) and candidate.required_provider:
+        return "provider_lock_unsupported"
     server = get_env_secret("MA_API_URL")
     if not server:
         return "unavailable"
