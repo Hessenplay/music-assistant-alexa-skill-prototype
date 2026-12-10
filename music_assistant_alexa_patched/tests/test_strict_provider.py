@@ -87,6 +87,18 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
             await self.resolve(ctrl,item,0,False,False,None)
         self.assertEqual(ctrl._request_streamdetails.call_args.args[0],[mappings[0]])
 
+    async def test_exact_instance_rejects_sibling_account_and_mapping(self):
+        ctrl,item,_=self.audio_fixture("spotify")
+        item.extra_attributes[patch.INSTANCE_KEY]="sp"
+        primary=NS(domain="spotify",instance_id="sp")
+        sibling=NS(domain="spotify",instance_id="sp2")
+        own=NS(provider_domain="spotify",provider_instance="sp")
+        other=NS(provider_domain="spotify",provider_instance="sp2")
+        ctrl._get_streamdetail_candidates.return_value=[(own,primary),(own,sibling),(other,primary)]
+        with self.assertRaises(NotFound):
+            await self.resolve(ctrl,item,0,False,False,None)
+        self.assertEqual(ctrl._request_streamdetails.call_args.args[0],[(own,primary)])
+
     async def test_unrestricted_keeps_all_candidates(self):
         ctrl,item,mappings=self.audio_fixture(None)
         with self.assertRaises(NotFound):
