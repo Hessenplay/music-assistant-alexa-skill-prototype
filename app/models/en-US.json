@@ -247,6 +247,14 @@
             "search instead on {query}",
             "search instead via {query}"
           ]
+        },
+        {
+          "name": "ChooseLiveVersionIntent",
+          "slots": [],
+          "samples": [
+            "i mean the live version",
+            "the live version"
+          ]
         }
       ],
       "types": []
