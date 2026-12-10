@@ -1,4 +1,5 @@
 """End-to-end orchestration tests with mocked MA, actual ASK response builder."""
+import os
 import pathlib
 import sys
 import unittest
@@ -7,7 +8,10 @@ from unittest.mock import AsyncMock, patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
+os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
 from ask_sdk_core.response_helper import ResponseFactory
+from skill import lambda_function as skill
 from music_assistant_models.enums import QueueOption
 from skill import voice_handlers as vh, ma_search
 from voice_selection import Candidate, Dialogues
@@ -78,6 +82,17 @@ class HandlerTests(unittest.TestCase):
     def test_cancel_does_not_play(self):
         self.handler.handle(request("SearchTrackIntent", "Hello"))
         self.handler.handle(request("CancelMediaSearchIntent", rid="r2"))
+        self.handler.handle(request("ChooseMediaIntent", "1", "r3"))
+        self.dispatch.assert_not_called()
+
+    def test_builtin_cancel_replay_never_stops_music(self):
+        self.handler.handle(request("SearchTrackIntent", "Hello"))
+        handler = skill.CancelOrStopIntentHandler()
+        with patch.object(skill, "is_intent_name", return_value=lambda h: True), \
+             patch.object(skill, "_sync_to_ma_unless_echo") as sync:
+            handler.handle(request("AMAZON.CancelIntent", rid="r2"))
+            handler.handle(request("AMAZON.CancelIntent", rid="r2"))
+            sync.assert_not_called()
         self.handler.handle(request("ChooseMediaIntent", "1", "r3"))
         self.dispatch.assert_not_called()
 
