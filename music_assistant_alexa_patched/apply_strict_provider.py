@@ -33,7 +33,9 @@ def verified(root, path, blob):
 def controller_patch(source):
     # Insert capability before the existing decorated public endpoint, retaining
     # its original authentication decorator and public API for existing clients.
-    anchor = '    @api_command("player_queues/play_media", required_scope=Scope.QUEUES_CONTROL)'
+    anchor = '''    @api_command(
+        "player_queues/play_media", required_scope=Scope.QUEUES_CONTROL, allow_impersonation=True
+    )'''
     source = once(source, anchor, '''    @api_command("player_queues/strict_provider_capabilities", required_scope=Scope.QUEUES_CONTROL)
     def strict_provider_capabilities(self) -> dict[str, Any]:
         """Experimental contract; bridge must not unlock until ready is true."""
