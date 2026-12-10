@@ -1,5 +1,5 @@
 """Deterministic media selection. No network calls, queue mutations or AI."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from threading import RLock
 import unicodedata
@@ -72,6 +72,8 @@ class Dialogue:
     physical_player: str = ""
     origin_player: str = ""
     target_name: str = ""
+    query: object = None
+    media_type: str | None = None
 
 
 class Dialogues:
@@ -85,7 +87,7 @@ class Dialogues:
         now = self.clock()
         self.pending = {k: v for k, v in self.pending.items() if v.expires > now}
 
-    def open(self, device_id, session_id, target, candidates, members=(), physical_player="", origin_player="", target_name=""):
+    def open(self, device_id, session_id, target, candidates, members=(), physical_player="", origin_player="", target_name="", query=None, media_type=None):
         with self.lock:
             self._prune()
             candidates = tuple(candidates)
@@ -93,8 +95,39 @@ class Dialogues:
                 return False
             if device_id not in self.pending and len(self.pending) >= self.capacity:
                 return False
-            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl, tuple(members), physical_player, origin_player or physical_player, target_name)
+            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl, tuple(members), physical_player, origin_player or physical_player, target_name, query, media_type)
             return True
+
+    def peek(self, device_id, session_id):
+        with self.lock:
+            self._prune()
+            d = self.pending.get(device_id)
+            return d if d and d.session_id == session_id else None
+
+    def revise(self, device_id, session_id, expected, candidates, query=None):
+        """Replace only the still-current dialogue; never extend its lifetime."""
+        with self.lock:
+            self._prune()
+            d = self.pending.get(device_id)
+            candidates = tuple(candidates)
+            if d is not expected or not d or d.session_id != session_id or not 1 <= len(candidates) <= MAX_CHOICES:
+                return False
+            self.pending[device_id] = replace(d, candidates=candidates, query=query if query is not None else d.query)
+            return True
+
+    def consume_named(self, device_id, session_id, field, value):
+        """Exact field match only. Multiple matches require another number."""
+        with self.lock:
+            d = self.peek(device_id, session_id)
+            if not d:
+                return "missing", None, None
+            if field not in {"creator", "version", "title"} or not isinstance(value, str) or not normalize(value):
+                return "invalid", d, None
+            matches = tuple(c for c in d.candidates if normalize(getattr(c, field)) == normalize(value))
+            if len(matches) != 1:
+                return "ambiguous" if matches else "not_found", d, None
+            del self.pending[device_id]
+            return "selected", d, matches[0]
 
     def choose(self, device_id, session_id, target, number):
         with self.lock:
