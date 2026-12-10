@@ -87,4 +87,31 @@ class TransportGuard:
                             if value[0] != lease}
 
 
+class RequestClaims:
+    """Deduplicate verified Alexa request IDs before irreversible MA commands.
+
+    Keep uncertain requests claimed: a timeout is not proof of no dispatch.
+    A full registry fails closed rather than evicting an unexpired claim.
+    """
+    def __init__(self, clock=monotonic, ttl=150, capacity=2048):
+        self.clock = clock
+        self.ttl = ttl
+        self.capacity = capacity
+        self.lock = RLock()
+        self.pending = {}
+
+    def claim(self, device_id, request_id):
+        if not isinstance(device_id, str) or not device_id or not isinstance(request_id, str) or not request_id:
+            return False
+        with self.lock:
+            now = self.clock()
+            self.pending = {key: expiry for key, expiry in self.pending.items() if expiry > now}
+            key = (device_id, request_id)
+            if key in self.pending or len(self.pending) >= self.capacity:
+                return False
+            self.pending[key] = now + self.ttl
+            return True
+
+
+request_claims = RequestClaims()
 guard = TransportGuard()
