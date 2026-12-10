@@ -1,0 +1,23 @@
+name: 055 live acceptance hotfix checks
+on:
+  push:
+    branches: [acceptance/055-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r app/requirements.lock
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -v
+        env:
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_EC2_METADATA_DISABLED: 'true'
