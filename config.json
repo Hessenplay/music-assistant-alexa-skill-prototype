@@ -38,7 +38,8 @@
     "ENABLE_APL": false,
     "SKIP_URL_VALIDATION": false,
     "MA_API_URL": "",
-    "MA_API_TOKEN": ""
+    "MA_API_TOKEN": "",
+    "VOICE_TARGET_ALIASES": ""
   },
   "schema": {
     "SKILL_HOSTNAME": "str?",
@@ -52,7 +53,8 @@
     "ENABLE_APL": "bool",
     "SKIP_URL_VALIDATION": "bool",
     "MA_API_URL": "str?",
-    "MA_API_TOKEN": "password?"
+    "MA_API_TOKEN": "password?",
+    "VOICE_TARGET_ALIASES": "str?"
   },
   "webui": "http://[HOST]:[PORT:5000]/status",
   "ingress": true,
