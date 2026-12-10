@@ -75,7 +75,6 @@
             }
           ],
           "samples": [
-            "suche Lied {query}",
             "spiele Lied {query}"
           ]
         },
@@ -88,7 +87,6 @@
             }
           ],
           "samples": [
-            "suche Album {query}",
             "spiele Album {query}"
           ]
         },
@@ -101,7 +99,6 @@
             }
           ],
           "samples": [
-            "suche Künstler {query}",
             "spiele Künstler {query}"
           ]
         },
@@ -114,7 +111,6 @@
             }
           ],
           "samples": [
-            "suche Playlist {query}",
             "spiele Playlist {query}"
           ]
         },
@@ -127,7 +123,6 @@
             }
           ],
           "samples": [
-            "suche Radiosender {query}",
             "spiele Radiosender {query}"
           ]
         },
@@ -140,7 +135,6 @@
             }
           ],
           "samples": [
-            "suche Podcast {query}",
             "spiele Podcast {query}"
           ]
         },
