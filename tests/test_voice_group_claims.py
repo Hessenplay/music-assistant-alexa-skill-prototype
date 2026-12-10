@@ -64,6 +64,14 @@ class ClaimTests(unittest.TestCase):
         guard.finish(lease)
         self.assertIsNotNone(guard.claim("b",("b",)))
 
+    def test_required_provider_never_dispatches_unverified_ma(self):
+        item=NS(uri=A.uri,name=A.title,provider="sp",artists=[NS(name="Adele")])
+        candidate=ma_search._candidate(item,"track",{"sp":"spotify"},"Spotify")
+        self.assertEqual(candidate.required_provider,"Spotify")
+        with patch.object(ma_search,"_run_play",new=AsyncMock()) as run:
+            self.assertEqual(ma_search.play_selected("a","a",("a",),candidate),"provider_lock_unsupported")
+            run.assert_not_awaited()
+
     def test_busy_never_calls_server(self):
         guard=PlaybackClaims()
         guard.claim("g",("a","b","g"))
@@ -72,6 +80,12 @@ class ClaimTests(unittest.TestCase):
             run.assert_not_awaited()
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_internal_dispatch_also_blocks_required_provider(self):
+        from dataclasses import replace
+        client=NS(send_command=AsyncMock())
+        self.assertEqual(await ma_search._play_selected(client,"a","a",("a",),replace(A,required_provider="spotify")),"provider_lock_unsupported")
+        client.send_command.assert_not_awaited()
+
     async def test_named_group_search(self):
         item=NS(uri=A.uri,name=A.title,provider="sp",artists=[NS(name="Adele")])
         client=NS(providers=[NS(instance_id="sp",domain="spotify")],
