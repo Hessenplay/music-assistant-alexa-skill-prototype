@@ -1,4 +1,5 @@
 """Alexa voice-search orchestration; verified requests only, no LLM."""
+from dataclasses import replace
 from html import escape
 from threading import RLock
 
@@ -14,6 +15,8 @@ INTENTS = {
     "SearchRadioIntent": "radio", "SearchPodcastIntent": "podcast",
     "SearchMediaIntent": None, "SearchPodcastEpisodeIntent": "podcast_episode",
 }
+FOLLOWUPS = {"RepeatMediaChoicesIntent", "RejectMediaChoicesIntent", "ChooseCreatorIntent",
+             "ChooseVersionIntent", "ChooseTitleIntent", "RefineProviderIntent"}
 dialogues = Dialogues()
 _lock = RLock()
 _busy = set()
@@ -74,6 +77,9 @@ def play(handler, physical, target, members, candidate):
     if result == "target_changed":
         return say(handler, "Die Lautsprechergruppe hat sich geändert. Bitte suche erneut.",
                    "The speaker group changed. Please search again.")
+    if result in {"timeout", "unavailable", "invalid"}:
+        return say(handler, "Die Wiedergabe konnte nicht vorbereitet werden. Es wurde kein Wiedergabebefehl gesendet.",
+                   "Playback could not be prepared. No play command was sent.")
     return say(handler, "Ich konnte die Wiedergabe nicht bestätigen. Bitte prüfe Music Assistant.",
                "I could not confirm playback. Please check Music Assistant.")
 
@@ -81,7 +87,7 @@ def play(handler, physical, target, members, candidate):
 class VoiceSearchHandler(AbstractRequestHandler):
     def can_handle(self, handler_input):
         intent = getattr(handler_input.request_envelope.request, "intent", None)
-        return getattr(intent, "name", None) in set(INTENTS) | {"ChooseMediaIntent", "CancelMediaSearchIntent"}
+        return getattr(intent, "name", None) in set(INTENTS) | FOLLOWUPS | {"ChooseMediaIntent", "CancelMediaSearchIntent"}
 
     def handle(self, handler_input):
         h = handler_input
@@ -108,6 +114,30 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if intent == "CancelMediaSearchIntent":
             dialogues.cancel(device, session)
             return say(h, "Auswahl abgebrochen.", "Selection cancelled.")
+        if intent in FOLLOWUPS or intent == "ChooseMediaIntent":
+            d = dialogues.peek(device, session)
+            if not d:
+                return say(h, "Keine aktive Auswahl. Bitte suche erneut.", "No active selection. Please search again.")
+            if d.origin_player != physical or (d.physical_player != physical and d.physical_player not in device_mapping.load_mapping().values()):
+                dialogues.cancel(device, session)
+                return say(h, "Die Gerätezuordnung hat sich geändert. Bitte suche erneut.",
+                           "The device mapping changed. Please search again.")
+            if intent == "RepeatMediaChoicesIntent":
+                return choices(h, d.candidates, d.target_name)
+            if intent == "RejectMediaChoicesIntent":
+                dialogues.cancel(device, session)
+                return say(h, "Keiner der Treffer ausgewählt. Bitte suche erneut.", "No result selected. Please search again.")
+            if intent == "RefineProviderIntent":
+                return self._refine_provider(h, device, session, physical, d)
+            if intent in {"ChooseCreatorIntent", "ChooseVersionIntent", "ChooseTitleIntent"}:
+                field = {"ChooseCreatorIntent":"creator", "ChooseVersionIntent":"version", "ChooseTitleIntent":"title"}[intent]
+                status, original, candidate = dialogues.consume_named(device, session, field, slot(h, "query"))
+                if status == "selected":
+                    return play(h, original.physical_player, original.target, original.members, candidate)
+                if status == "missing":
+                    return say(h, "Keine aktive Auswahl. Bitte suche erneut.", "No active selection. Please search again.")
+                return choices(h, original.candidates, original.target_name)
+
         if intent == "ChooseMediaIntent":
             raw = slot(h, "number")
             number = int(raw) if isinstance(raw, str) and raw in {"1", "2", "3", "4", "5"} else None
@@ -139,6 +169,12 @@ class VoiceSearchHandler(AbstractRequestHandler):
                 provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed, podcast=parsed.podcast)
         else:
             result = ma_search.search_media(physical, parsed.title, INTENTS[intent])
+        if result.status == "timeout":
+            return say(h, "Die Suche hat zu lange gedauert. Bitte versuche es erneut.", "Search timed out. Please try again.")
+        if result.status == "target_unavailable":
+            return say(h, "Das Wiedergabeziel ist nicht verfügbar.", "The playback target is unavailable.")
+        if result.status == "unsupported":
+            return say(h, "Dieser Medientyp ist mit der aktuellen Schnittstelle nicht verfügbar.", "This media type is unavailable with the current API.")
         if result.status == "room_grouped":
             return say(h, "Der genannte Lautsprecher ist Teil einer Gruppe. Bitte löse ihn zuerst aus der Gruppe.",
                        "The named speaker belongs to a group. Please ungroup it first.")
@@ -171,6 +207,37 @@ class VoiceSearchHandler(AbstractRequestHandler):
         playback_player = result.physical_player or physical
         target_name = result.target_name or parsed.room or ""
         if not dialogues.open(device, session, result.target, candidates, result.members,
-                              playback_player, physical, target_name):
+                              playback_player, physical, target_name, parsed, INTENTS[intent]):
             return say(h, "Die Auswahl konnte nicht geöffnet werden.", "Could not open the selection.")
         return choices(h, candidates, target_name)
+
+
+    def _refine_provider(self, h, device, session, physical, d):
+        provider = slot(h, "query")
+        if not isinstance(provider, str) or not 1 <= len(provider.strip()) <= 100 or not isinstance(d.query, Query):
+            return choices(h, d.candidates, d.target_name)
+        parsed = replace(d.query, provider=provider.strip(), qualified=True)
+        allowed = tuple(device_mapping.load_mapping().values()) if parsed.room else ()
+        result = ma_search.search_media(physical, parsed.title, d.media_type,
+            provider=parsed.provider, creator=parsed.creator, room=parsed.room,
+            allowed=allowed, podcast=parsed.podcast)
+        if result.status != "ok":
+            message = {"timeout": ("Die Suche hat zu lange gedauert.", "Search timed out."),
+                       "provider_unavailable": ("Der Anbieter ist nicht verfügbar.", "The provider is unavailable."),
+                       "refine": ("Zu viele Treffer.", "Too many results.")}.get(result.status,
+                       ("Die neue Suche ist fehlgeschlagen.", "The new search failed."))
+            dialogues.cancel(device, session)
+            return say(h, message[0] + " Bitte suche erneut.", message[1] + " Please search again.")
+        if (result.target != d.target or result.members != d.members
+                or (result.physical_player or physical) != d.physical_player):
+            dialogues.cancel(device, session)
+            return say(h, "Das Wiedergabeziel hat sich geändert. Bitte suche erneut.",
+                       "The playback target changed. Please search again.")
+        selection = select(parsed.title, result.candidates, d.media_type, provider=parsed.provider)
+        if selection.status not in {"choose", "exact"} or len({normalize(describe(c, True)) for c in selection.candidates}) != len(selection.candidates):
+            dialogues.cancel(device, session)
+            return say(h, "Keine eindeutige neue Auswahl. Bitte suche erneut.",
+                       "No distinct new selection. Please search again.")
+        if not dialogues.revise(device, session, d, selection.candidates, parsed):
+            return say(h, "Die Auswahl ist abgelaufen. Bitte suche erneut.", "The selection expired. Please search again.")
+        return choices(h, selection.candidates, d.target_name)
