@@ -14,10 +14,14 @@ def register_routes(bp):
         if not isinstance(data, dict):
             return jsonify({'error': 'Invalid payload'}), 400
         stream_url = data.get('streamUrl')
-        if not stream_url:
+        if not isinstance(stream_url, str) or not stream_url:
             return jsonify({'error': 'Missing required fields'}), 400
 
+        player_id = data.get('player_id')
+        if player_id is not None and (not isinstance(player_id, str) or not player_id or len(player_id) > 256):
+            return jsonify({'error': 'Invalid player ID'}), 400
         store.publish_alexa({
+            'player_id': player_id,
             'streamUrl': stream_url,
             'title': data.get('title'),
             'secondary': data.get('secondary'),
@@ -27,7 +31,10 @@ def register_routes(bp):
 
     @bp.route('/latest-url', methods=['GET'])
     def latest_url():
-        snapshot = store.latest_alexa()
+        player_id = request.args.get("player_id")
+        if player_id is not None and (not player_id or len(player_id) > 256):
+            return jsonify({"error": "Invalid player ID"}), 400
+        snapshot = store.select_alexa(player_id) if player_id is not None else store.latest_alexa()
         if not snapshot:
             return jsonify({'error': 'Check skill invocations and skill logs.  If there are no invocations, you have made a configuration error'}), 404
         return jsonify(snapshot)
