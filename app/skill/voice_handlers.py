@@ -12,7 +12,7 @@ INTENTS = {
     "SearchTrackIntent": "track", "SearchAlbumIntent": "album",
     "SearchArtistIntent": "artist", "SearchPlaylistIntent": "playlist",
     "SearchRadioIntent": "radio", "SearchPodcastIntent": "podcast",
-    "SearchMediaIntent": None,
+    "SearchMediaIntent": None, "SearchPodcastEpisodeIntent": "podcast_episode",
 }
 dialogues = Dialogues()
 _lock = RLock()
@@ -130,10 +130,13 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if parsed is None:
             return say(h, "Bitte nenne Titel, Künstler, Anbieter und Raum eindeutig.",
                        "Please specify the title, artist, provider and room clearly.")
+        if INTENTS[intent] == "podcast_episode" and not parsed.podcast:
+            return say(h, "Bitte nenne die Folge und den Podcast, zum Beispiel: Spiele Podcastfolge Jahresrückblick aus dem Podcast Lage der Nation.",
+                       "Please name the episode and its parent podcast.")
         if parsed.qualified:
             allowed = tuple(device_mapping.load_mapping().values()) if parsed.room else ()
             result = ma_search.search_media(physical, parsed.title, INTENTS[intent],
-                provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed)
+                provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed, podcast=parsed.podcast)
         else:
             result = ma_search.search_media(physical, parsed.title, INTENTS[intent])
         if result.status == "room_grouped":
@@ -142,6 +145,9 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if result.status.startswith("room_"):
             return say(h, "Der Raum ist nicht eindeutig verfügbar. Bitte nenne den exakten Lautsprechernamen.",
                        "The room is not uniquely available. Please name the exact speaker.")
+        if result.status.startswith("podcast_"):
+            return say(h, "Der Podcast wurde nicht eindeutig gefunden. Bitte nenne den genauen Namen und gegebenenfalls den Anbieter.",
+                       "The podcast was not uniquely identified. Please specify its exact name and provider.")
         if result.status == "provider_unavailable":
             return say(h, "Der gewünschte Anbieter ist nicht verfügbar.",
                        "The requested provider is unavailable.")
