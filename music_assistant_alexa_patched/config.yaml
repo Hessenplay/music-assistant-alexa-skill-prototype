@@ -2,7 +2,7 @@ name: Music Assistant - Alexa Command Patch
 version: "2.10.15-p2"
 slug: alexa_patched_music_assistant
 description: Official Music Assistant 2.10.15 with Alexa command override and conservative lost-flow track recovery.
-url: https://github.com/Hessenplay/music-assistant-alexa-skill-prototype/tree/feature/ma-playback-integrity/music_assistant_alexa_patched
+url: https://github.com/Hessenplay/music-assistant-alexa-skill-prototype/tree/release/0.0.55-beta-rc1/music_assistant_alexa_patched
 arch:
   - amd64
   - aarch64
