@@ -171,6 +171,18 @@
             "suche abbrechen",
             "auswahl abbrechen"
           ]
+        },
+        {
+          "name": "SearchPodcastEpisodeIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "spiele podcastfolge {query}"
+          ]
         }
       ],
       "types": []
