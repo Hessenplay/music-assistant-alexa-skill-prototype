@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - planning/voice-multiroom-releases
+      - release/0.0.55-beta-rc1
     paths:
       - 'app/**'
       - 'custom_components/**'
