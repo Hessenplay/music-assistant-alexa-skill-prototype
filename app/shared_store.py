@@ -38,6 +38,7 @@ class StreamStore:
         self._sessions = {}
         self._latest = None
         self._alexa = None
+        self._alexa_sessions = {}
         self._version = 0
 
     def publish_ma(self, payload):
@@ -80,9 +81,35 @@ class StreamStore:
                           if now - ts <= UNMAPPED_MAX_AGE]
             return dict(candidates[0]) if len(candidates) == 1 else None
 
-    def publish_alexa(self, payload):
+    def publish_alexa(self, payload, expected_version=None):
+        """Keep receiver metadata isolated; do not publish superseded MA snapshots.
+
+        The unscoped latest entry remains a compatibility/diagnostic view only.
+        """
         with self._lock:
-            self._alexa = dict(payload)
+            now = self._clock()
+            player_id = payload.get("player_id")
+            if expected_version is not None:
+                item = self._sessions.get(player_id)
+                if (not item or now - item[0] > MAPPED_MAX_AGE
+                        or item[1]["version"] != expected_version):
+                    return False
+            snapshot = dict(payload)
+            if player_id:
+                self._alexa_sessions = {k: v for k, v in self._alexa_sessions.items()
+                                        if now - v[0] <= MAPPED_MAX_AGE}
+                self._alexa_sessions[player_id] = (now, snapshot)
+                if len(self._alexa_sessions) > MAX_SESSIONS:
+                    oldest = min(self._alexa_sessions, key=lambda k: self._alexa_sessions[k][0])
+                    del self._alexa_sessions[oldest]
+            self._alexa = snapshot
+            return True
+
+    def select_alexa(self, player_id):
+        with self._lock:
+            item = self._alexa_sessions.get(player_id)
+            return (dict(item[1]) if item and self._clock() - item[0] <= MAPPED_MAX_AGE
+                    else None)
 
     def latest_alexa(self):
         with self._lock:
