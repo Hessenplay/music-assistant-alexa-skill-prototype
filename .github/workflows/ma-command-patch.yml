@@ -1,0 +1,49 @@
+name: Validate Music Assistant Alexa command patch
+on:
+  push:
+    branches:
+      - feature/ma-play-command-patch
+      - 'feature/ma-playback-integrity*'
+  pull_request:
+    branches:
+      - feature/ma-playback-integrity-p2
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/checkout@v4
+        with:
+          repository: music-assistant/server
+          ref: '2.10.15'
+          path: upstream-stable
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: music-assistant/server
+          ref: '8455dcfab6db84884e166e53e58c515a58667eed'
+          path: upstream-dev
+          persist-credentials: false
+      - run: python -m unittest discover -s music_assistant_alexa_patched/tests -v
+        env:
+          MA_STABLE_SOURCE: upstream-stable
+          MA_DEV_SOURCE: upstream-dev
+      - run: |
+          python music_assistant_alexa_patched/apply_patch.py --source-root upstream-stable --diff > /tmp/ma-stable.patch
+          git -C upstream-stable apply --check /tmp/ma-stable.patch
+          python music_assistant_alexa_patched/apply_recovery.py --source-root upstream-stable --diff > /tmp/ma-recovery.patch
+          git -C upstream-stable apply --check /tmp/ma-recovery.patch
+          python music_assistant_alexa_patched/apply_diagnostics.py --source-root upstream-stable --diff > /tmp/ma-diagnostics.patch
+          git -C upstream-stable apply --check /tmp/ma-diagnostics.patch
+          python music_assistant_alexa_patched/apply_patch.py --source-root upstream-dev --profile 8455dcfab6db84884e166e53e58c515a58667eed --diff > /tmp/ma-dev.patch
+          git -C upstream-dev apply --check /tmp/ma-dev.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-assistant-alexa-command-patches
+          path: /tmp/ma-*.patch
