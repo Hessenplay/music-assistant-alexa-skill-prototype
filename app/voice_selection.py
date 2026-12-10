@@ -20,6 +20,7 @@ class Candidate:
     creator: str = ""
     provider: str = ""
     version: str = ""
+    required_provider: str = ""
 
 
 @dataclass(frozen=True)
