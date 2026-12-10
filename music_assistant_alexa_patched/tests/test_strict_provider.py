@@ -37,6 +37,7 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
         cls.buffer=staticmethod(method(audio,"_get_audio_buffer",env))
         cls.discover=staticmethod(method(audio,"_discover_alternative_provider_mappings",env))
         cls.capabilities=staticmethod(method(controller,"strict_provider_capabilities",{}))
+        cls.strict_play=staticmethod(method(controller,"play_media_strict",{"InvalidDataError":Invalid,"InvalidCommand":Invalid,"QueueOption":NS(REPLACE="replace")}))
         cls.play=staticmethod(method(controller,"play_media",{
             "InvalidDataError":Invalid,"MediaNotFoundError":NotFound,
             "MediaType":NS(TRACK="track",RADIO="radio",PODCAST_EPISODE="podcast_episode",ALBUM="album",PLAYLIST="playlist",PODCAST="podcast"),
@@ -47,6 +48,23 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
         self.assertIn("Flow audio ready:",self.changes[patch.apply_diagnostics.RELATIVE][1])
         self.assertIn("Alexa lost-flow recovery:",self.changes[patch.apply_recovery.RELATIVE][1])
         self.assertFalse(self.capabilities(None)["ready"])
+
+    async def test_experimental_public_strict_command_stays_disabled(self):
+        ctrl=NS(strict_provider_capabilities=Mock(return_value={"ready":False}),play_media=AsyncMock())
+        with self.assertRaises(Invalid):
+            await self.strict_play(ctrl,"a","spotify://track/1","spotify",1)
+        ctrl.play_media.assert_not_awaited()
+
+    async def test_strict_public_contract_rejects_wrong_version_and_requires_provider(self):
+        ctrl=NS(strict_provider_capabilities=Mock(return_value={"ready":True}),play_media=AsyncMock())
+        for version in (True,2,None):
+            with self.assertRaises(Invalid):
+                await self.strict_play(ctrl,"a","spotify://track/1","spotify",version)
+        with self.assertRaises(Invalid):
+            await self.strict_play(ctrl,"a","spotify://track/1","",1)
+        ctrl.play_media.assert_not_awaited()
+        await self.strict_play(ctrl,"a","spotify://track/1","spotify",1)
+        ctrl.play_media.assert_awaited_once_with("a","spotify://track/1",option="replace",required_provider="spotify")
 
     async def test_invalid_provider_request_does_not_dispatch(self):
         ctrl=NS(_check_player_permission=Mock(),get=Mock(return_value=True),_handle_play_media=AsyncMock(),
