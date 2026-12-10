@@ -7,6 +7,7 @@ from unittest.mock import patch, AsyncMock
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"app"))
 from voice_selection import Candidate, Dialogues
 from skill import ma_search
+from voice_playback_claims import PlaybackClaims
 
 A=Candidate("spotify://track/1","track","Hello","Adele","spotify")
 B=Candidate("tidal://track/2","track","Hello","Adele","tidal")
@@ -38,6 +39,11 @@ class DialogueTests(unittest.TestCase):
         self.assertEqual(d.consume_named("a","s","creator","Adele")[0],"missing")
 
 class FailureTests(unittest.TestCase):
+    def setUp(self):
+        p=patch.object(ma_search,"claims",PlaybackClaims())
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_search_timeout_classified(self):
         with patch.object(ma_search,"get_env_secret",return_value="test"), patch.object(ma_search,"_run",new=AsyncMock(side_effect=TimeoutError)):
             self.assertEqual(ma_search.search_media("a","Hello").status,"timeout")
