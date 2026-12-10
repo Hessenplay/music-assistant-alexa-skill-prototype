@@ -6,6 +6,7 @@ from ask_sdk_core.dispatch_components import AbstractRequestHandler
 from . import device_mapping, ma_search
 from transport_guard import request_claims
 from voice_selection import Dialogues, normalize, select
+from voice_qualifiers import Query, parse_query
 
 INTENTS = {
     "SearchTrackIntent": "track", "SearchAlbumIntent": "album",
@@ -56,11 +57,13 @@ def describe(candidate, german):
     return ", ".join(str(p)[:120] for p in parts if p)
 
 
-def choices(handler, candidates):
+def choices(handler, candidates, target_name=''):
     de = "; ".join(f"{i}. {describe(c, True)}" for i, c in enumerate(candidates, 1))
     en = "; ".join(f"{i}. {describe(c, False)}" for i, c in enumerate(candidates, 1))
-    return say(handler, f"Ich habe folgende Auswahl: {de}. Welche Nummer möchtest du hören?",
-               f"Here are the options: {en}. Which number would you like to play?", True)
+    target_de = f" auf {target_name}" if target_name else ""
+    target_en = f" on {target_name}" if target_name else ""
+    return say(handler, f"Ich habe folgende Auswahl{target_de}: {de}. Welche Nummer möchtest du hören?",
+               f"Here are the options{target_en}: {en}. Which number would you like to play?", True)
 
 
 def play(handler, physical, target, members, candidate):
@@ -112,34 +115,56 @@ class VoiceSearchHandler(AbstractRequestHandler):
             if status == "missing":
                 return say(h, "Keine aktive Auswahl. Bitte suche erneut.", "No active selection. Please search again.")
             if status == "invalid":
-                return choices(h, d.candidates)
-            if d.physical_player != physical:
+                return choices(h, d.candidates, d.target_name)
+            if d.origin_player != physical or (d.physical_player != physical and d.physical_player not in device_mapping.load_mapping().values()):
                 return say(h, "Die Gerätezuordnung hat sich geändert. Bitte suche erneut.",
                            "The device mapping changed. Please search again.")
-            return play(h, physical, d.target, d.members, candidate)
+            return play(h, d.physical_player, d.target, d.members, candidate)
 
         dialogues.cancel(device, session)
         query = slot(h, "query")
         if not isinstance(query, str) or not query.strip():
             return say(h, "Bitte nenne einen Titel oder ein Medium.", "Please name a title or media item.")
-        result = ma_search.search_media(physical, query, INTENTS[intent])
+        german = (getattr(h.request_envelope.request, "locale", "") or "").startswith("de")
+        parsed = Query(query) if intent == "SearchMediaIntent" else parse_query(query, german)
+        if parsed is None:
+            return say(h, "Bitte nenne Titel, Künstler, Anbieter und Raum eindeutig.",
+                       "Please specify the title, artist, provider and room clearly.")
+        if parsed.qualified:
+            allowed = tuple(device_mapping.load_mapping().values()) if parsed.room else ()
+            result = ma_search.search_media(physical, parsed.title, INTENTS[intent],
+                provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed)
+        else:
+            result = ma_search.search_media(physical, parsed.title, INTENTS[intent])
+        if result.status == "room_grouped":
+            return say(h, "Der genannte Lautsprecher ist Teil einer Gruppe. Bitte löse ihn zuerst aus der Gruppe.",
+                       "The named speaker belongs to a group. Please ungroup it first.")
+        if result.status.startswith("room_"):
+            return say(h, "Der Raum ist nicht eindeutig verfügbar. Bitte nenne den exakten Lautsprechernamen.",
+                       "The room is not uniquely available. Please name the exact speaker.")
+        if result.status == "provider_unavailable":
+            return say(h, "Der gewünschte Anbieter ist nicht verfügbar.",
+                       "The requested provider is unavailable.")
         if result.status == "refine":
             return say(h, "Zu viele Treffer. Bitte suche genauer.", "Too many results. Please refine your search.")
         if result.status != "ok":
             return say(h, "Die Suche ist zurzeit nicht verfügbar.", "Search is currently unavailable.")
-        selection = select(query, result.candidates, INTENTS[intent])
+        selection = select(parsed.title, result.candidates, INTENTS[intent], provider=parsed.provider)
         if selection.status == "not_found":
             return say(h, "Ich habe keinen passenden Treffer gefunden.", "I found no matching result.")
         if selection.status not in {"choose", "exact"}:
             return say(h, "Bitte präzisiere deine Suche.", "Please make your search more specific.")
         # Generic search never plays automatically. Typed play may auto-dispatch
         # only a unique exact result, and only on an individual speaker.
-        if selection.status == "exact" and intent != "SearchMediaIntent" and len(result.members) == 1:
+        if selection.status == "exact" and intent != "SearchMediaIntent" and not parsed.qualified and len(result.members) == 1:
             return play(h, physical, result.target, result.members, selection.candidates[0])
         candidates = selection.candidates
         if len({normalize(describe(c, True)) for c in candidates}) != len(candidates):
             return say(h, "Die Treffer lassen sich nicht eindeutig unterscheiden. Bitte suche genauer.",
                        "The results cannot be distinguished. Please refine your search.")
-        if not dialogues.open(device, session, result.target, candidates, result.members, physical):
+        playback_player = result.physical_player or physical
+        target_name = result.target_name or parsed.room or ""
+        if not dialogues.open(device, session, result.target, candidates, result.members,
+                              playback_player, physical, target_name):
             return say(h, "Die Auswahl konnte nicht geöffnet werden.", "Could not open the selection.")
-        return choices(h, candidates)
+        return choices(h, candidates, target_name)
