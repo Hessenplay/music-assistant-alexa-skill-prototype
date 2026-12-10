@@ -1,0 +1,61 @@
+"""Explicit, conservative voice qualifiers; never fuzzy-match a target."""
+from dataclasses import dataclass
+import re
+from voice_selection import normalize
+
+@dataclass(frozen=True)
+class Query:
+    title: str
+    creator: str | None = None
+    provider: str | None = None
+    room: str | None = None
+    qualified: bool = False
+
+def parse_query(text, german=True):
+    """One free-text Alexa slot; qualifiers always require confirmation.
+    
+    Reserved separator phrases may occur in titles. Explicit confirmation
+    prevents silently playing a stripped title. Use generic unqualified search
+    to find titles containing reserved words.
+    """
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200:
+        return None
+    # Longer markers first. Do not infer a provider/room from a bare noun.
+    markers = {"von":"creator", "über":"provider", "im raum":"room",
+               "in raum":"room", "im":"room", "in der":"room", "in dem":"room"} if german else {
+               "by":"creator", "via":"provider", "on provider":"provider",
+               "in room":"room", "in the":"room", "in":"room"}
+    pattern = r"\s+(" + "|".join(re.escape(k) for k in sorted(markers, key=len, reverse=True)) + r")\s+"
+    parts = re.split(pattern, text.strip(), flags=re.IGNORECASE)
+    title = parts[0].strip()
+    values = {}
+    for i in range(1,len(parts),2):
+        key = markers[normalize(parts[i])]
+        value = parts[i+1].strip()
+        if not value or key in values or len(value) > 100:
+            return None
+        values[key] = value
+    if not title:
+        return None
+    return Query(title, **values, qualified=bool(values))
+
+def exact_target(states, name, allowed):
+    """Match only a configured/paired physical player, by exact MA name.
+    
+    No fuzzy match, no selection by arbitrary raw IDs, no fallback to origin.
+    """
+    q = normalize(name)
+    if not q or not isinstance(states, list):
+        return "invalid", None
+    matches = {s["player_id"] for s in states if isinstance(s, dict)
+               and isinstance(s.get("player_id"), str)
+               and s["player_id"] in allowed
+               and isinstance(s.get("name"), str)
+               and normalize(s["name"]) == q}
+    if len(matches) != 1:
+        return ("ambiguous" if matches else "not_found"), None
+    pid = next(iter(matches))
+    if not any(s.get("player_id") == pid and s.get("available", True)
+               and s.get("enabled", True) for s in states if isinstance(s, dict)):
+        return "unavailable", None
+    return "ok", pid
