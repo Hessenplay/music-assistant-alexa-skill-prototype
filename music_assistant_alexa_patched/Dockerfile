@@ -13,10 +13,12 @@ RUN /app/venv/bin/python /tmp/ma-alexa-command-patch.py && \
     /app/venv/bin/python -m compileall -q -f /app/venv/lib/python*/site-packages/music_assistant/providers/alexa && \
     rm /tmp/ma-alexa-command-patch.py
 
-COPY apply_recovery.py /tmp/ma-alexa-recovery.py
-RUN /app/venv/bin/python /tmp/ma-alexa-recovery.py && \
-    /app/venv/bin/python -m compileall -q -f /app/venv/lib/python*/site-packages/music_assistant/controllers/player_queues && \
-    rm /tmp/ma-alexa-recovery.py
+COPY apply_recovery.py /tmp/apply_recovery.py
+COPY apply_diagnostics.py /tmp/apply_diagnostics.py
+RUN /app/venv/bin/python /tmp/apply_recovery.py && \
+    /app/venv/bin/python /tmp/apply_diagnostics.py && \
+    /app/venv/bin/python -m compileall -q -f /app/venv/lib/python*/site-packages/music_assistant/controllers/player_queues /app/venv/lib/python*/site-packages/music_assistant/controllers/streams && \
+    rm /tmp/apply_recovery.py /tmp/apply_diagnostics.py
 
 COPY import_backup.py /usr/local/lib/ma-alexa-import.py
 COPY entrypoint.sh /usr/local/bin/ma-alexa-patched-entrypoint.sh
