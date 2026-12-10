@@ -39,7 +39,7 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
         cls.capabilities=staticmethod(method(controller,"strict_provider_capabilities",{}))
         cls.strict_play=staticmethod(method(controller,"play_media_strict",{"InvalidDataError":Invalid,"InvalidCommand":Invalid,"QueueOption":NS(REPLACE="replace")}))
         cls.play=staticmethod(method(controller,"play_media",{
-            "InvalidDataError":Invalid,"MediaNotFoundError":NotFound,
+            "InvalidDataError":Invalid,"InvalidCommand":Invalid,"MediaNotFoundError":NotFound,
             "MediaType":NS(TRACK="track",RADIO="radio",PODCAST_EPISODE="podcast_episode",ALBUM="album",PLAYLIST="playlist",PODCAST="podcast"),
             "QueueOption":NS(REPLACE="replace"),"parse_uri":AsyncMock(return_value=("track","spotify","1")),
             "_resolve_audio_source_request":AsyncMock(return_value=None)}))
@@ -66,8 +66,16 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
         await self.strict_play(ctrl,"a","spotify://track/1","spotify",1)
         ctrl.play_media.assert_awaited_once_with("a","spotify://track/1",option="replace",required_provider="spotify")
 
+    async def test_experimental_legacy_strict_argument_cannot_bypass_gate(self):
+        ctrl=NS(_check_player_permission=Mock(),get=Mock(return_value=True),
+                _handle_play_media=AsyncMock(),strict_provider_capabilities=Mock(return_value={"ready":False}))
+        with self.assertRaises(Invalid):
+            await self.play(ctrl,"a","spotify://track/1",option="replace",required_provider="spotify")
+        ctrl._handle_play_media.assert_not_awaited()
+
     async def test_invalid_provider_request_does_not_dispatch(self):
         ctrl=NS(_check_player_permission=Mock(),get=Mock(return_value=True),_handle_play_media=AsyncMock(),
+                strict_provider_capabilities=Mock(return_value={"ready":True}),
                 mass=NS(music=NS(providers=[NS(domain="spotify",available=True)])))
         for provider in ("Spotify","", "tidal"):
             with self.assertRaises((Invalid,NotFound)):
@@ -81,6 +89,7 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
 
     async def test_valid_direct_command_passes_requirement(self):
         ctrl=NS(_check_player_permission=Mock(),get=Mock(return_value=True),_handle_play_media=AsyncMock(),
+                strict_provider_capabilities=Mock(return_value={"ready":True}),
                 mass=NS(music=NS(providers=[NS(domain="spotify",available=True)])))
         await self.play(ctrl,"a","spotify://track/1",option="replace",required_provider="spotify")
         self.assertEqual(ctrl._handle_play_media.call_args.kwargs["required_provider"],"spotify")
