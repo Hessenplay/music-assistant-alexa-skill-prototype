@@ -32,7 +32,8 @@ def apl_enabled():
 
 
 def get_resume_offset(device_id, url):
-    return ledger.resume_offset(device_id, url)
+    player_id, version = data.current_target()
+    return ledger.resume_offset(device_id, url, player_id=player_id, generation=version)
 
 
 def get_ma_hostname(raise_on_http_scheme=True):
@@ -120,8 +121,10 @@ def push_alexa_metadata(url):
 
 
 def play(url, offset, text, response_builder, supports_apl=False, announce_errors=True, device_id=None):
+    player_id, version = data.current_target()
     if supports_apl and apl_enabled():
-        add_apl(response_builder)
+        if not store.issue_if_current(player_id, version, lambda: add_apl(response_builder)):
+            return response_builder.set_should_end_session(True).response
     else:
         try:
             hostname = get_ma_hostname(raise_on_http_scheme=True)
@@ -166,21 +169,28 @@ def play(url, offset, text, response_builder, supports_apl=False, announce_error
                     response_builder.speak(message).set_should_end_session(True)
                 return response_builder.response
 
-        token = ledger.issue(device_id, url, player_id=data.current_target()[0], offset=offset)
-        logging.info("Playback directive trace=%s requested_ms=%s", token[:12], offset)
-        response_builder.add_directive(
-            PlayDirective(
-                play_behavior=PlayBehavior.REPLACE_ALL,
-                audio_item=AudioItem(
-                    stream=Stream(
-                        token=token,
-                        url=url,
-                        offset_in_milliseconds=offset,
-                        expected_previous_token=None
+        def issue():
+            token = ledger.issue(device_id, url, player_id=player_id, offset=offset,
+                                 generation=version)
+            logging.info("Playback directive trace=%s generation=%s requested_ms=%s",
+                         token[:12], version, offset)
+            response_builder.add_directive(
+                PlayDirective(
+                    play_behavior=PlayBehavior.REPLACE_ALL,
+                    audio_item=AudioItem(
+                        stream=Stream(
+                            token=token,
+                            url=url,
+                            offset_in_milliseconds=offset,
+                            expected_previous_token=None
+                        )
                     )
                 )
             )
-        )
+
+        if not store.issue_if_current(player_id, version, issue):
+            logging.info("Discarding superseded playback generation=%s", version)
+            return response_builder.set_should_end_session(True).response
         response_builder.set_should_end_session(True)
 
     if text:
