@@ -42,14 +42,14 @@ class PlaybackLedger:
         self._lock = RLock()
         self._current = OrderedDict()
 
-    def issue(self, device_id, url, player_id=None, offset=0):
+    def issue(self, device_id, url, player_id=None, offset=0, generation=None):
         token = uuid4().hex
         if not device_id:
             return token
         with self._lock:
             self._current[device_id] = {
                 "token": token, "identity": stream_identity(url),
-                "route": stream_route(url), "player": player_id,
+                "route": stream_route(url), "player": player_id, "generation": generation,
                 "issued": self._clock(), "state": "issued",
                 "requested_offset": valid_offset(offset), "offset": 0,
             }
@@ -80,12 +80,13 @@ class PlaybackLedger:
             entry["offset"] = valid_offset(offset)
             return {
                 "trace": token[:12], "route": entry["route"],
+                "generation": entry["generation"],
                 "event": state, "requested_ms": entry["requested_offset"],
                 "reported_ms": entry["offset"],
                 "since_directive_ms": round((self._clock() - entry["issued"]) * 1000),
             }
 
-    def resume_offset(self, device_id, url):
+    def resume_offset(self, device_id, url, player_id=None, generation=None):
         """Only finite single-item streams can reuse a confirmed stopped offset.
 
         Flow/group/source routes can start from a new server-side position even
@@ -96,6 +97,8 @@ class PlaybackLedger:
             entry = self._active(device_id)
             if (entry and entry["state"] == "stopped"
                     and entry["route"] == "single"
+                    and entry["player"] == player_id
+                    and entry["generation"] == generation
                     and entry["identity"] == stream_identity(url)):
                 return entry["offset"]
             return 0
