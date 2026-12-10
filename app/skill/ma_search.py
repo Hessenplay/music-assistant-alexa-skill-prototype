@@ -7,6 +7,7 @@ import asyncio
 import logging
 import json
 from dataclasses import dataclass
+from music_assistant_models.errors import MusicAssistantError
 
 import aiohttp
 from music_assistant_client import MusicAssistantClient
@@ -34,6 +35,38 @@ class SearchResponse:
     members: tuple[str, ...] = ()
     physical_player: str | None = None
     target_name: str | None = None
+    strict_media_types: tuple[str, ...] = ()
+
+
+STRICT_COMMAND = "player_queues/play_media_strict"
+STRICT_CAPABILITIES = "player_queues/strict_provider_capabilities"
+STRICT_TYPES = frozenset({"track", "radio", "podcast_episode", "album", "playlist", "podcast"})
+
+
+def validate_strict_capability(value):
+    """Unknown, malformed or experimental contracts cannot authorize playback."""
+    if (not isinstance(value, dict) or type(value.get("contract")) is not int
+            or value["contract"] != 1 or value.get("ready") is not True
+            or value.get("mode") != "provider_domain_and_instance"
+            or value.get("command") != STRICT_COMMAND):
+        return ()
+    types = value.get("media_types")
+    if not isinstance(types, list) or not types or any(
+            not isinstance(t, str) or t not in STRICT_TYPES for t in types):
+        return ()
+    return tuple(sorted(set(types)))
+
+
+async def strict_capability(client):
+    try:
+        return validate_strict_capability(await client.send_command(STRICT_CAPABILITIES))
+    except MusicAssistantError:
+        # Legacy server, permission denied, or incompatible command.
+        return ()
+
+
+def strict_selection_supported(result, candidates):
+    return all(not c.required_provider or c.media_type in result.strict_media_types for c in candidates)
 
 
 def target_aliases():
@@ -126,8 +159,12 @@ async def _search(client, physical_player, query, media_type=None, provider=None
     if provider and normalize(provider) not in {normalize(v) for v in providers.values() if v}:
         return SearchResponse("provider_unavailable")
     if media_type == "podcast_episode":
-        return await _episode_search(client, query, podcast, provider, creator, providers,
-                                     owner, members, physical_player, target_name)
+        result = await _episode_search(client, query, podcast, provider, creator, providers,
+                                       owner, members, physical_player, target_name)
+        if provider and result.status == "ok" and result.candidates:
+            from dataclasses import replace
+            return replace(result, strict_media_types=await strict_capability(client))
+        return result
     result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
     candidates = []
     truncated = False
@@ -144,7 +181,8 @@ async def _search(client, physical_player, query, media_type=None, provider=None
                 if creator and normalize(creator) not in {normalize(n) for n in [c.creator, *names] if n}:
                     continue
                 candidates.append(c)
-    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)), physical_player, target_name)
+    supported = await strict_capability(client) if provider and candidates and not truncated else ()
+    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)), physical_player, target_name, supported)
 
 
 async def _episode_search(client, query, podcast, provider, creator, providers,
@@ -214,10 +252,13 @@ async def _play_selected(client, physical_player, target, members, candidate, di
     """
     if not physical_player or not target or not members or not isinstance(candidate, Candidate):
         return "invalid"
-    # MA 2.10.15 may resolve a provider URI to a merged library item and
-    # discover alternate streams on capacity failure. No strict API exists.
     if candidate.required_provider:
-        return "provider_lock_unsupported"
+        supported = await strict_capability(client)
+        if candidate.media_type not in supported:
+            return "provider_lock_unsupported"
+        # Never route a strict request through the legacy play_media endpoint.
+        if normalize(candidate.required_provider) != normalize(candidate.provider):
+            return "invalid"
     scope = active_scope(physical_player, await client.send_command("players/all"))
     if scope is None or scope[0] != target or tuple(sorted(scope[1])) != tuple(members):
         return "target_changed"
@@ -226,8 +267,12 @@ async def _play_selected(client, physical_player, target, members, candidate, di
         return "target_changed"
     if dispatch is not None:
         dispatch[0] = True
-    await client.player_queues.play_media(target, candidate.uri, option=QueueOption.REPLACE,
-                                          radio_mode=False)
+    if candidate.required_provider:
+        await client.send_command(STRICT_COMMAND, queue_id=target, media=candidate.uri,
+                                  required_provider=normalize(candidate.required_provider), contract=1)
+    else:
+        await client.player_queues.play_media(target, candidate.uri, option=QueueOption.REPLACE,
+                                              radio_mode=False)
     return "accepted"
 
 
@@ -238,8 +283,6 @@ async def _run_play(server, token, *args):
 
 
 def play_selected(physical_player, target, members, candidate):
-    if isinstance(candidate, Candidate) and candidate.required_provider:
-        return "provider_lock_unsupported"
     server = get_env_secret("MA_API_URL")
     if not server:
         return "unavailable"
