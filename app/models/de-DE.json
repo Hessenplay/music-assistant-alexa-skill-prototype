@@ -65,6 +65,118 @@
         {
           "name": "AMAZON.NavigateHomeIntent",
           "samples": []
+        },
+        {
+          "name": "SearchTrackIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Lied {query}",
+            "spiele Lied {query}"
+          ]
+        },
+        {
+          "name": "SearchAlbumIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Album {query}",
+            "spiele Album {query}"
+          ]
+        },
+        {
+          "name": "SearchArtistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Künstler {query}",
+            "spiele Künstler {query}"
+          ]
+        },
+        {
+          "name": "SearchPlaylistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Playlist {query}",
+            "spiele Playlist {query}"
+          ]
+        },
+        {
+          "name": "SearchRadioIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Radiosender {query}",
+            "spiele Radiosender {query}"
+          ]
+        },
+        {
+          "name": "SearchPodcastIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche Podcast {query}",
+            "spiele Podcast {query}"
+          ]
+        },
+        {
+          "name": "SearchMediaIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche nach {query}"
+          ]
+        },
+        {
+          "name": "ChooseMediaIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "nummer {number}",
+            "ich nehme {number}",
+            "{number}"
+          ]
+        },
+        {
+          "name": "CancelMediaSearchIntent",
+          "slots": [],
+          "samples": [
+            "suche abbrechen",
+            "auswahl abbrechen"
+          ]
         }
       ],
       "types": []
