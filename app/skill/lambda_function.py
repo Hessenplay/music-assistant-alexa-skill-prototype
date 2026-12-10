@@ -331,7 +331,10 @@ class CancelOrStopIntentHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("In CancelOrStopIntentHandler")
-        if cancel_dialogue(handler_input) and is_intent_name("AMAZON.CancelIntent")(handler_input):
+        cancel_dialogue(handler_input)
+        if is_intent_name("AMAZON.CancelIntent")(handler_input):
+            # Cancel is conversational, not a transport stop. Replayed cancel
+            # requests must not stop music after consuming the dialogue.
             return handler_input.response_builder.speak(_speech(handler_input, "Auswahl abgebrochen.", "Selection cancelled.")).set_should_end_session(True).response
         _ = handler_input.attributes_manager.request_attributes["_"]
         outcome = _sync_to_ma_unless_echo(handler_input, "stop")
