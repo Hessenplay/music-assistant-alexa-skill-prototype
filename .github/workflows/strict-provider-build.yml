@@ -23,3 +23,5 @@ jobs:
       - run: |
           docker build --build-arg BUILD_VERSION=2.10.15-p3-exp1 --build-arg BUILD_ARCH=amd64 -t ma-strict-provider:experimental music_assistant_alexa_patched
           docker run --rm --entrypoint /app/venv/bin/python ma-strict-provider:experimental -c 'import importlib.metadata; assert importlib.metadata.version("music-assistant") == "2.10.15"; from music_assistant.controllers.player_queues.controller import PlayerQueuesController; assert PlayerQueuesController.strict_provider_capabilities(None)["ready"] is False'
+
+          docker run --rm -v "$PWD/music_assistant_alexa_patched/smoke_strict_cache.py:/tmp/smoke_strict_cache.py:ro" --entrypoint /app/venv/bin/python ma-strict-provider:experimental /tmp/smoke_strict_cache.py
