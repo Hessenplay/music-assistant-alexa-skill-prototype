@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import aiohttp
 from music_assistant_client import MusicAssistantClient
-from music_assistant_models.enums import MediaType
+from music_assistant_models.enums import MediaType, QueueOption
 from env_secrets import get_env_secret
 from voice_selection import Candidate, MEDIA_TYPES, normalize
 from transport_guard import active_scope
@@ -119,3 +119,42 @@ def search_media(physical_player, query, media_type=None, provider=None):
         # Never log spoken queries, tokens or provider response bodies.
         logger.warning("Voice search unavailable: %s", type(exc).__name__)
         return SearchResponse("unavailable")
+
+
+async def _play_selected(client, physical_player, target, members, candidate):
+    """Revalidate the original topology immediately before dispatch.
+
+    Never substitute a different URI or queue, or retry uncertain mutations.
+    MA has no atomic topology-check-and-play API; a server-side race remains.
+    """
+    if not physical_player or not target or not members or not isinstance(candidate, Candidate):
+        return "invalid"
+    scope = active_scope(physical_player, await client.send_command("players/all"))
+    if scope is None or scope[0] != target or tuple(sorted(scope[1])) != tuple(members):
+        return "target_changed"
+    queue = await client.player_queues.get_active_queue(physical_player)
+    if queue is None or queue.queue_id != target:
+        return "target_changed"
+    await client.player_queues.play_media(target, candidate.uri, option=QueueOption.REPLACE,
+                                          radio_mode=False)
+    return "accepted"
+
+
+async def _run_play(server, token, *args):
+    async with aiohttp.ClientSession() as session:
+        async with MusicAssistantClient(server, session, token=token) as client:
+            return await _play_selected(client, *args)
+
+
+def play_selected(physical_player, target, members, candidate):
+    server = get_env_secret("MA_API_URL")
+    if not server:
+        return "unavailable"
+    try:
+        async def bounded():
+            return await asyncio.wait_for(_run_play(server, get_env_secret("MA_API_TOKEN"),
+                physical_player, target, members, candidate), timeout=4)
+        return asyncio.run(bounded())
+    except Exception as exc:
+        logger.warning("Voice playback outcome uncertain: %s", type(exc).__name__)
+        return "uncertain"
