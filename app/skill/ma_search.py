@@ -13,6 +13,7 @@ from music_assistant_models.enums import MediaType, QueueOption
 from env_secrets import get_env_secret
 from voice_selection import Candidate, MEDIA_TYPES, normalize
 from transport_guard import active_scope
+from voice_qualifiers import exact_target
 
 logger = logging.getLogger(__name__)
 SEARCH_TIMEOUT = 4
@@ -29,6 +30,8 @@ class SearchResponse:
     candidates: tuple[Candidate, ...] = ()
     target: str | None = None
     members: tuple[str, ...] = ()
+    physical_player: str | None = None
+    target_name: str | None = None
 
 
 def _provider_names(client):
@@ -63,7 +66,7 @@ def _candidate(item, media_type, providers, explicit_provider):
     return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "")
 
 
-async def _search(client, physical_player, query, media_type=None, provider=None):
+async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=()):
     if not physical_player or not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
         return SearchResponse("invalid")
     if media_type is not None and media_type not in MEDIA_TYPES:
@@ -79,12 +82,24 @@ async def _search(client, physical_player, query, media_type=None, provider=None
             types.append(MediaType(key))
         except ValueError:
             return SearchResponse("unsupported")
-    scope = active_scope(physical_player, await client.send_command("players/all"))
+    states = await client.send_command("players/all")
+    if room:
+        status, chosen = exact_target(states, room, allowed)
+        if status != "ok":
+            return SearchResponse("room_" + status)
+        physical_player = chosen
+    scope = active_scope(physical_player, states)
     if scope is None:
         return SearchResponse("target_unavailable")
     owner, members = scope
-    result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
+    # An explicitly named room means that room only, not its current group.
+    if room and (owner != physical_player or len(members) != 1):
+        return SearchResponse("room_grouped")
+    target_name = next((p.get("name") for p in states if p.get("player_id") == owner), None)
     providers = _provider_names(client)
+    if provider and normalize(provider) not in {normalize(v) for v in providers.values() if v}:
+        return SearchResponse("provider_unavailable")
+    result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
     candidates = []
     truncated = False
     for kind, field in fields.items():
@@ -96,8 +111,11 @@ async def _search(client, physical_player, query, media_type=None, provider=None
         for item in items:
             c = _candidate(item, kind, providers, provider)
             if c is not None:
+                names = [a.name for a in (getattr(item, "artists", None) or []) if getattr(a, "name", None)]
+                if creator and normalize(creator) not in {normalize(n) for n in [c.creator, *names] if n}:
+                    continue
                 candidates.append(c)
-    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)))
+    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)), physical_player, target_name)
 
 
 async def _run(server_url, token, *args):
@@ -106,14 +124,14 @@ async def _run(server_url, token, *args):
             return await _search(client, *args)
 
 
-def search_media(physical_player, query, media_type=None, provider=None):
+def search_media(physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=()):
     server = get_env_secret("MA_API_URL")
     if not server:
         return SearchResponse("unavailable")
     try:
         async def bounded():
             return await asyncio.wait_for(_run(server, get_env_secret("MA_API_TOKEN"),
-                physical_player, query, media_type, provider), timeout=SEARCH_TIMEOUT)
+                physical_player, query, media_type, provider, creator, room, allowed), timeout=SEARCH_TIMEOUT)
         return asyncio.run(bounded())
     except Exception as exc:
         # Never log spoken queries, tokens or provider response bodies.
