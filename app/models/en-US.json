@@ -180,6 +180,73 @@
           "samples": [
             "play podcast episode {query}"
           ]
+        },
+        {
+          "name": "RepeatMediaChoicesIntent",
+          "slots": [],
+          "samples": [
+            "repeat the choices",
+            "repeat the results"
+          ]
+        },
+        {
+          "name": "RejectMediaChoicesIntent",
+          "slots": [],
+          "samples": [
+            "none of them",
+            "none of the results"
+          ]
+        },
+        {
+          "name": "ChooseCreatorIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "the song by {query}",
+            "i mean the artist {query}"
+          ]
+        },
+        {
+          "name": "ChooseVersionIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i mean the version {query}",
+            "choose the version {query}"
+          ]
+        },
+        {
+          "name": "ChooseTitleIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "i mean the title {query}"
+          ]
+        },
+        {
+          "name": "RefineProviderIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "search instead on {query}",
+            "search instead via {query}"
+          ]
         }
       ],
       "types": []
