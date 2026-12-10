@@ -1,0 +1,35 @@
+name: Voice candidate container verification
+on:
+  push:
+    branches:
+      - feature/056-deterministic-voice-search
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'custom_components/**'
+      - Dockerfile
+      - config.json
+      - VERSION
+      - .github/workflows/voice-candidate-build.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: voice-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify candidate app version
+        run: |
+          python -c 'import json; assert json.load(open("config.json"))["version"] == open("VERSION").read().strip() == "0.0.56-beta"'
+      - name: Build and verify candidate without publication
+        run: |
+          docker build --build-arg BUILD_VERSION=0.0.56-beta --build-arg BUILD_ARCH=amd64 -t alexa-bridge:voice-candidate .
+          docker run --rm --entrypoint /app/venv/bin/python alexa-bridge:voice-candidate -m unittest discover -s /app/tests -v
