@@ -40,8 +40,23 @@ def controller_patch(source):
     source = once(source, anchor, '''    @api_command("player_queues/strict_provider_capabilities", required_scope=Scope.QUEUES_CONTROL)
     def strict_provider_capabilities(self) -> dict[str, Any]:
         """Experimental contract; bridge must not unlock until ready is true."""
-        return {"contract": 1, "ready": False, "mode": "provider_domain",
+        return {"contract": 1, "ready": False, "mode": "provider_domain_and_instance",
+                "command": "player_queues/play_media_strict",
                 "media_types": ["track", "radio", "podcast_episode", "album", "playlist", "podcast"]}
+
+    @api_command("player_queues/play_media_strict", required_scope=Scope.QUEUES_CONTROL)
+    async def play_media_strict(self, queue_id: str, media: str, required_provider: str,
+                                contract: int) -> None:
+        """Separate command: old servers cannot silently ignore the strict argument."""
+        if type(contract) is not int or contract != 1:
+            raise InvalidDataError("Unsupported strict provider contract")
+        # Experimental build is never enabled for the public bridge.
+        if not self.strict_provider_capabilities()["ready"]:
+            raise InvalidCommand("Strict provider contract is not ready")
+        if not required_provider or not isinstance(media, str):
+            raise InvalidDataError("Strict provider and URI required")
+        await self.play_media(queue_id, media, option=QueueOption.REPLACE,
+                              required_provider=required_provider)
 
 ''' + anchor)
     source = once(source, '''        shuffle: bool | None = None,
