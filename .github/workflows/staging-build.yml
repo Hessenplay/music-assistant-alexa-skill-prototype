@@ -1,0 +1,43 @@
+name: Staging container build verification
+on:
+  push:
+    branches:
+      - planning/voice-multiroom-releases
+    paths:
+      - 'app/**'
+      - 'custom_components/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'music_assistant_alexa_patched/**'
+      - Dockerfile
+      - config.json
+      - .github/workflows/staging-build.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: staging-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate bridge locally (no push)
+        run: |
+          docker build --build-arg BUILD_VERSION=0.0.55-beta --build-arg BUILD_ARCH=amd64 -t alexa-bridge:staging .
+          docker run --rm --entrypoint /app/venv/bin/python alexa-bridge:staging -m unittest discover -s /app/tests -v
+  music-assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build source-verified p2 image locally (no push)
+        run: |
+          docker build --build-arg BUILD_VERSION=2.10.15-p2 --build-arg BUILD_ARCH=amd64 -t ma-alexa:staging music_assistant_alexa_patched
+          docker run --rm --entrypoint /app/venv/bin/python ma-alexa:staging -c 'import importlib.metadata; assert importlib.metadata.version("music-assistant") == "2.10.15"'
