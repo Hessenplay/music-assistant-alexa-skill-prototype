@@ -28,6 +28,7 @@ class SearchResponse:
     status: str
     candidates: tuple[Candidate, ...] = ()
     target: str | None = None
+    members: tuple[str, ...] = ()
 
 
 def _provider_names(client):
@@ -59,7 +60,7 @@ def _candidate(item, media_type, providers, explicit_provider):
     # treat a library URI as proof that an explicitly requested provider plays.
     if explicit_provider and (not domain or normalize(domain) != normalize(explicit_provider)):
         return None
-    return Candidate(uri, media_type, title, _creator(item), domain or "")
+    return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "")
 
 
 async def _search(client, physical_player, query, media_type=None, provider=None):
@@ -81,7 +82,7 @@ async def _search(client, physical_player, query, media_type=None, provider=None
     scope = active_scope(physical_player, await client.send_command("players/all"))
     if scope is None:
         return SearchResponse("target_unavailable")
-    owner, _ = scope
+    owner, members = scope
     result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
     providers = _provider_names(client)
     candidates = []
@@ -96,7 +97,7 @@ async def _search(client, physical_player, query, media_type=None, provider=None
             c = _candidate(item, kind, providers, provider)
             if c is not None:
                 candidates.append(c)
-    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner)
+    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)))
 
 
 async def _run(server_url, token, *args):
