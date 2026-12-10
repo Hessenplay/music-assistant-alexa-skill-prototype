@@ -77,6 +77,9 @@ def play(handler, physical, target, members, candidate):
     if result == "target_changed":
         return say(handler, "Die Lautsprechergruppe hat sich geändert. Bitte suche erneut.",
                    "The speaker group changed. Please search again.")
+    if result == "busy":
+        return say(handler, "Für dieses Wiedergabeziel läuft bereits ein Auftrag. Bitte versuche es erneut.",
+                   "A playback request is already in progress for this target. Please try again.")
     if result in {"timeout", "unavailable", "invalid"}:
         return say(handler, "Die Wiedergabe konnte nicht vorbereitet werden. Es wurde kein Wiedergabebefehl gesendet.",
                    "Playback could not be prepared. No play command was sent.")
@@ -164,9 +167,9 @@ class VoiceSearchHandler(AbstractRequestHandler):
             return say(h, "Bitte nenne die Folge und den Podcast, zum Beispiel: Spiele Podcastfolge Jahresrückblick aus dem Podcast Lage der Nation.",
                        "Please name the episode and its parent podcast.")
         if parsed.qualified:
-            allowed = tuple(device_mapping.load_mapping().values()) if parsed.room else ()
+            allowed = tuple(device_mapping.load_mapping().values()) if parsed.room or parsed.group else ()
             result = ma_search.search_media(physical, parsed.title, INTENTS[intent],
-                provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed, podcast=parsed.podcast)
+                provider=parsed.provider, creator=parsed.creator, room=parsed.room, allowed=allowed, podcast=parsed.podcast, **({"group":parsed.group} if parsed.group else {}))
         else:
             result = ma_search.search_media(physical, parsed.title, INTENTS[intent])
         if result.status == "timeout":
@@ -175,6 +178,8 @@ class VoiceSearchHandler(AbstractRequestHandler):
             return say(h, "Das Wiedergabeziel ist nicht verfügbar.", "The playback target is unavailable.")
         if result.status == "unsupported":
             return say(h, "Dieser Medientyp ist mit der aktuellen Schnittstelle nicht verfügbar.", "This media type is unavailable with the current API.")
+        if result.status.startswith("group_") or result.status == "alias_invalid":
+            return say(h, "Die Gruppe oder der Alias ist nicht eindeutig verfügbar.", "The group or alias is not uniquely available.")
         if result.status == "room_grouped":
             return say(h, "Der genannte Lautsprecher ist Teil einer Gruppe. Bitte löse ihn zuerst aus der Gruppe.",
                        "The named speaker belongs to a group. Please ungroup it first.")
@@ -205,7 +210,7 @@ class VoiceSearchHandler(AbstractRequestHandler):
             return say(h, "Die Treffer lassen sich nicht eindeutig unterscheiden. Bitte suche genauer.",
                        "The results cannot be distinguished. Please refine your search.")
         playback_player = result.physical_player or physical
-        target_name = result.target_name or parsed.room or ""
+        target_name = result.target_name or parsed.room or parsed.group or ""
         if not dialogues.open(device, session, result.target, candidates, result.members,
                               playback_player, physical, target_name, parsed, INTENTS[intent]):
             return say(h, "Die Auswahl konnte nicht geöffnet werden.", "Could not open the selection.")
@@ -217,10 +222,10 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if not isinstance(provider, str) or not 1 <= len(provider.strip()) <= 100 or not isinstance(d.query, Query):
             return choices(h, d.candidates, d.target_name)
         parsed = replace(d.query, provider=provider.strip(), qualified=True)
-        allowed = tuple(device_mapping.load_mapping().values()) if parsed.room else ()
+        allowed = tuple(device_mapping.load_mapping().values()) if parsed.room or parsed.group else ()
         result = ma_search.search_media(physical, parsed.title, d.media_type,
             provider=parsed.provider, creator=parsed.creator, room=parsed.room,
-            allowed=allowed, podcast=parsed.podcast)
+            allowed=allowed, podcast=parsed.podcast, **({"group":parsed.group} if parsed.group else {}))
         if result.status != "ok":
             message = {"timeout": ("Die Suche hat zu lange gedauert.", "Search timed out."),
                        "provider_unavailable": ("Der Anbieter ist nicht verfügbar.", "The provider is unavailable."),
