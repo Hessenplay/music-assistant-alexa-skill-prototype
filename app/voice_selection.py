@@ -70,6 +70,8 @@ class Dialogue:
     expires: float
     members: tuple[str, ...] = ()
     physical_player: str = ""
+    origin_player: str = ""
+    target_name: str = ""
 
 
 class Dialogues:
@@ -83,7 +85,7 @@ class Dialogues:
         now = self.clock()
         self.pending = {k: v for k, v in self.pending.items() if v.expires > now}
 
-    def open(self, device_id, session_id, target, candidates, members=(), physical_player=""):
+    def open(self, device_id, session_id, target, candidates, members=(), physical_player="", origin_player="", target_name=""):
         with self.lock:
             self._prune()
             candidates = tuple(candidates)
@@ -91,7 +93,7 @@ class Dialogues:
                 return False
             if device_id not in self.pending and len(self.pending) >= self.capacity:
                 return False
-            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl, tuple(members), physical_player)
+            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl, tuple(members), physical_player, origin_player or physical_player, target_name)
             return True
 
     def choose(self, device_id, session_id, target, number):
