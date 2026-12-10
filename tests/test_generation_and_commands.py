@@ -1,4 +1,5 @@
 """B05/B06 regression tests for stale directives and duplicate command delivery."""
+import os
 import pathlib
 import sys
 import unittest
@@ -9,6 +10,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "app"))
 from playback_ledger import PlaybackLedger
 from shared_store import StreamStore
 from transport_guard import RequestClaims
+os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
 from skill import data, util, lambda_function as skill
 
 URL = "https://example.invalid/single/session/q/item/Bad.mp3"
