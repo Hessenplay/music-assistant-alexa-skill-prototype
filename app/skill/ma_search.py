@@ -5,6 +5,7 @@ coverage. Explicit provider filters must not fall back to another provider.
 """
 import asyncio
 import logging
+import json
 from dataclasses import dataclass
 
 import aiohttp
@@ -13,7 +14,7 @@ from music_assistant_models.enums import MediaType, QueueOption
 from env_secrets import get_env_secret
 from voice_selection import Candidate, MEDIA_TYPES, normalize
 from transport_guard import active_scope
-from voice_qualifiers import exact_target
+from voice_qualifiers import exact_target, resolve_named_scope
 from voice_playback_claims import claims
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,27 @@ class SearchResponse:
     members: tuple[str, ...] = ()
     physical_player: str | None = None
     target_name: str | None = None
+
+
+def target_aliases():
+    """Optional admin-supplied JSON alias -> MA player ID; invalid config fails closed."""
+    raw = get_env_secret("VOICE_TARGET_ALIASES")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or len(data)>128:
+            return None
+        seen = set()
+        for key,value in data.items():
+            if not isinstance(key,str) or not normalize(key) or len(key)>100 or not isinstance(value,str) or not value or len(value)>256:
+                return None
+            if normalize(key) in seen:
+                return None
+            seen.add(normalize(key))
+        return data
+    except (ValueError,TypeError):
+        return None
 
 
 def _provider_names(client):
@@ -67,7 +89,7 @@ def _candidate(item, media_type, providers, explicit_provider):
     return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "")
 
 
-async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None):
+async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None, group=None):
     if not physical_player or not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
         return SearchResponse("invalid")
     if media_type is not None and media_type not in MEDIA_TYPES:
@@ -84,10 +106,13 @@ async def _search(client, physical_player, query, media_type=None, provider=None
         except ValueError:
             return SearchResponse("unsupported")
     states = await client.send_command("players/all")
-    if room:
-        status, chosen = exact_target(states, room, allowed)
+    if room or group:
+        aliases = target_aliases()
+        if aliases is None:
+            return SearchResponse("alias_invalid")
+        status, chosen = resolve_named_scope(states, group or room, allowed, group=bool(group), aliases=aliases)
         if status != "ok":
-            return SearchResponse("room_" + status)
+            return SearchResponse(("group_" if group else "room_") + status)
         physical_player = chosen
     scope = active_scope(physical_player, states)
     if scope is None:
@@ -164,14 +189,14 @@ async def _run(server_url, token, *args):
             return await _search(client, *args)
 
 
-def search_media(physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None):
+def search_media(physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None, group=None):
     server = get_env_secret("MA_API_URL")
     if not server:
         return SearchResponse("unavailable")
     try:
         async def bounded():
             return await asyncio.wait_for(_run(server, get_env_secret("MA_API_TOKEN"),
-                physical_player, query, media_type, provider, creator, room, allowed, podcast), timeout=SEARCH_TIMEOUT)
+                physical_player, query, media_type, provider, creator, room, allowed, podcast, group), timeout=SEARCH_TIMEOUT)
         return asyncio.run(bounded())
     except TimeoutError:
         return SearchResponse("timeout")
