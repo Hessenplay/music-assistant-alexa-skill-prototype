@@ -13,6 +13,7 @@ from ask_sdk_model import Response
 
 from . import data, util, device_mapping, ma_control
 from playback_ledger import ledger
+from transport_guard import request_claims
 from pairing_challenges import challenges
 
 
@@ -264,8 +265,15 @@ def _device_id_from(handler_input):
         return None
 
 
+def _claim_command(handler_input):
+    request = handler_input.request_envelope.request
+    return request_claims.claim(_device_id_from(handler_input), getattr(request, "request_id", None))
+
+
 def _sync_to_ma_unless_echo(handler_input, command):
     player_id = device_mapping.get_physical_player_for_device(_device_id_from(handler_input))
+    if player_id and not _claim_command(handler_input):
+        return "duplicate"
     outcome = ma_control.forward_transport(player_id, command)
     logger.info("Transport %s outcome: %s", command, outcome)
     return outcome
@@ -299,6 +307,8 @@ class NextOrPreviousIntentHandler(AbstractRequestHandler):
                 _(data.DEVICE_NOT_MAPPED_MSG)).set_should_end_session(True)
             return handler_input.response_builder.response
 
+        if not _claim_command(handler_input):
+            return handler_input.response_builder.set_should_end_session(True).response
         if not ma_control.send_player_command(player_id, command):
             handler_input.response_builder.speak(
                 _(data.MA_COMMAND_FAILED_MSG)).set_should_end_session(True)
@@ -349,47 +359,42 @@ class PauseIntentHandler(AbstractRequestHandler):
                   session_new=session_new)
 
 
+def _resume_playback(handler_input, announce_errors=True):
+    """Use one MA-owned resume path for voice and physical Play buttons."""
+    request = handler_input.request_envelope.request
+    response = handler_input.response_builder
+    outcome = _sync_to_ma_unless_echo(handler_input, "resume")
+    if outcome in {"forwarded", "forwarded_group", "duplicate", "uncertain"}:
+        return response.set_should_end_session(True).response
+    if outcome != "echo":
+        if announce_errors:
+            response.speak(_speech(handler_input,
+                "Music Assistant konnte die Wiedergabe nicht fortsetzen.",
+                "Music Assistant could not resume playback."))
+        return response.set_should_end_session(True).response
+
+    url, _audio = _get_stream_url(request)
+    if not url:
+        if announce_errors:
+            response.speak(_speech(handler_input, "Der Audiostream ist zurzeit nicht erreichbar.",
+                                   "The audio stream is currently unavailable."))
+        return response.set_should_end_session(True).response
+
+    return util.play(
+        url=url, offset=util.get_resume_offset(_device_id_from(handler_input), url),
+        text=data.WELCOME_MSG, response_builder=response,
+        supports_apl=_supports_apl(handler_input), announce_errors=announce_errors,
+        device_id=_device_id_from(handler_input))
+
+
 class ResumeIntentHandler(AbstractRequestHandler):
-    """Handler for resume intent."""
+    """MA owns voice resume and group routing."""
     def can_handle(self, handler_input):
-        # type: (HandlerInput) -> bool
         return is_intent_name("AMAZON.ResumeIntent")(handler_input)
 
     def handle(self, handler_input):
-        # type: (HandlerInput) -> Response
         logger.info("In ResumeIntentHandler")
-        request = handler_input.request_envelope.request
-        _ = handler_input.attributes_manager.request_attributes["_"]
-
-        outcome = _sync_to_ma_unless_echo(handler_input, "resume")
-        # Group resume is owned by MA; a direct player may claim one local
-        # resume when no echoed intent has already done so. Never replay a
-        # stale stream after an uncertain command outcome.
-        if outcome in {"forwarded", "forwarded_group", "duplicate", "uncertain"}:
-            return handler_input.response_builder.set_should_end_session(True).response
-        if outcome != "echo":
-            handler_input.response_builder.speak(_speech(handler_input,
-                "Music Assistant konnte die Wiedergabe nicht fortsetzen.",
-                "Music Assistant could not resume playback.")).set_should_end_session(True)
-            return handler_input.response_builder.response
-
-        url, _audio = _get_stream_url(request)
-        if not url:
-            logger.warning("No stream url available for Resume request")
-            handler_input.response_builder.speak(
-                "Sorry, I couldn't reach the stream right now.").set_should_end_session(True)
-            return handler_input.response_builder.response
-
-        offset = util.get_resume_offset(_device_id_from(handler_input), url)
-
-        return util.play(
-            url=url,
-            offset=offset,
-            text=data.WELCOME_MSG,
-            response_builder=handler_input.response_builder,
-            supports_apl=_supports_apl(handler_input),
-            device_id=_device_id_from(handler_input)
-        )
+        return _resume_playback(handler_input)
 
 
 class StartOverIntentHandler(AbstractRequestHandler):
@@ -415,6 +420,8 @@ class StartOverIntentHandler(AbstractRequestHandler):
                 _(data.DEVICE_NOT_MAPPED_MSG)).set_should_end_session(True)
             return handler_input.response_builder.response
 
+        if not _claim_command(handler_input):
+            return handler_input.response_builder.set_should_end_session(True).response
         if not ma_control.send_player_command(player_id, "start_over"):
             handler_input.response_builder.speak(
                 _(data.MA_COMMAND_FAILED_MSG)).set_should_end_session(True)
@@ -631,25 +638,8 @@ class PlayCommandHandler(AbstractRequestHandler):
             "PlaybackController.PlayCommandIssued")(handler_input)
 
     def handle(self, handler_input):
-        # type: (HandlerInput) -> Response
         logger.info("In PlayCommandHandler")
-        _ = handler_input.attributes_manager.request_attributes["_"]
-        request = handler_input.request_envelope.request
-        url, _audio = _get_stream_url(request)
-        if not url:
-            logger.warning("No stream url available for PlayCommand; notifying user")
-            handler_input.response_builder.speak(
-                "Sorry, I couldn't reach the stream right now.").set_should_end_session(True)
-            return handler_input.response_builder.response
-
-        return util.play(
-            url=url,
-            offset=0,
-            text=None,
-            response_builder=handler_input.response_builder,
-            supports_apl=_supports_apl(handler_input),
-            device_id=_device_id_from(handler_input)
-        )
+        return _resume_playback(handler_input, announce_errors=False)
 
 
 class NextOrPreviousCommandHandler(AbstractRequestHandler):
@@ -676,7 +666,8 @@ class NextOrPreviousCommandHandler(AbstractRequestHandler):
         device_id = _device_id_from(handler_input)
         player_id = device_mapping.get_physical_player_for_device(device_id)
         if player_id:
-            ma_control.send_player_command(player_id, command)
+            if _claim_command(handler_input):
+                ma_control.send_player_command(player_id, command)
         else:
             logger.warning("No MA player mapped for hardware command")
 
