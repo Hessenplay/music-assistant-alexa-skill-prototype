@@ -74,6 +74,45 @@ class HttpApiTests(unittest.TestCase):
             response = self.client.post("/", json=request)
         self.assertGreaterEqual(response.status_code, 400)
 
+    def test_scoped_api_and_device_management(self):
+        from skill import util, device_mapping
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.dict(os.environ, {"DEVICE_MAPPING_PATH": temp + "/mapping.json"}), \
+             patch("skill.ma_control.physical_alexa_catalog", return_value={"Bad": "Bad", "Studio": "Studio"}), \
+             patch.object(util, "replace_ip_in_url", side_effect=self.signed_url), \
+             patch("bridge_registration.stream_secret", return_value=SECRET):
+            self.assertTrue(device_mapping.bind_physical_player("echo-a", "Bad"))
+            self.assertTrue(device_mapping.bind_physical_player("echo-b", "Studio"))
+            for player, title in (("Bad", "Radio"), ("Studio", "Spotify")):
+                raw = f"http://ma:8097/single/session/q/item/{player}.flac"
+                self.assertEqual(self.client.post("/ma/push-url", headers=self.auth,
+                    json={"streamUrl": raw, "title": title}).status_code, 200)
+                self.assertEqual(self.client.post("/alexa/push-url", headers=self.auth,
+                    json={"streamUrl": "https://example.invalid/meta", "player_id": player,
+                          "title": title}).status_code, 200)
+            for api in ("ma", "alexa"):
+                for player, title in (("Bad", "Radio"), ("Studio", "Spotify")):
+                    result = self.client.get(f"/{api}/latest-url?player_id={player}", headers=self.auth)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.get_json()["title"], title)
+                self.assertEqual(self.client.get(f"/{api}/latest-url?player_id=Unknown",
+                                                 headers=self.auth).status_code, 404)
+            page = self.client.get("/devices", headers=self.auth)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"Radio", page.data)
+            self.assertIn(b"Spotify", page.data)
+            self.assertNotIn(b"_ma_bridge_sig", page.data)
+            self.assertEqual(self.client.post("/devices", headers=self.auth,
+                data={"device_id": "echo-a", "player_id": "Studio"}).status_code, 409)
+            self.assertEqual(self.client.post("/devices", headers=self.auth,
+                data={"device_id": "invented", "player_id": "Bad"}).status_code, 404)
+            self.assertEqual(self.client.post("/devices", headers=self.auth,
+                data={"device_id": "echo-a", "player_id": ""}).status_code, 400)
+            self.assertEqual(self.client.post("/devices", headers=self.auth,
+                data={"device_id": "echo-a", "action": "unpair"}).status_code, 302)
+            self.assertIsNone(device_mapping.get_player_for_device("echo-a"))
+            self.assertEqual(device_mapping.get_player_for_device("echo-b"), "Studio")
+
 
 if __name__ == "__main__":
     unittest.main()
