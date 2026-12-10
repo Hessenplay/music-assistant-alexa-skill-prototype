@@ -1,0 +1,5 @@
+# B06 transport loop mitigation (development)
+
+The existing per-device guard did not cover MA's fan-out to other captured group members. The new bounded registry uses a fresh players/all snapshot to resolve synced_to and active_group. It reserves every current member atomically before a transport command, ignores repeated matching callbacks, and never reserves members that are only statically configured. A timeout after potential dispatch retains its reservation; no automatic retry.
+
+For direct resume, one local response can claim playback if the MA command did not echo before returning. Group resume is delegated to MA; an echo may claim the local member action. Hardware Pause is forwarded through the same guard. Explicit origin discrimination, delayed echoes after the 15 s window, repeated genuine user commands inside that window, membership changes and resume races still require testing. A distinct MA-to-Alexa control protocol is the long-term fix. This is not a full B06 release gate pass. No deployment.

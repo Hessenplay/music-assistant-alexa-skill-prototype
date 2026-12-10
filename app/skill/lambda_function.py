@@ -362,9 +362,10 @@ class ResumeIntentHandler(AbstractRequestHandler):
         _ = handler_input.attributes_manager.request_attributes["_"]
 
         outcome = _sync_to_ma_unless_echo(handler_input, "resume")
-        # MA owns resume: its fresh play request or echoed intent supplies audio.
-        # Never issue an additional stale stream when the outcome is uncertain.
-        if outcome in {"forwarded", "duplicate", "uncertain"}:
+        # Group resume is owned by MA; a direct player may claim one local
+        # resume when no echoed intent has already done so. Never replay a
+        # stale stream after an uncertain command outcome.
+        if outcome in {"forwarded", "forwarded_group", "duplicate", "uncertain"}:
             return handler_input.response_builder.set_should_end_session(True).response
         if outcome != "echo":
             handler_input.response_builder.speak(_speech(handler_input,

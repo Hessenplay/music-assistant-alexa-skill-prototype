@@ -15,6 +15,8 @@ COMMANDS = {"pause", "stop", "resume"}
 
 def active_scope(player_id, states):
     """Use MA's live synced_to/active_group relationships, never configured members."""
+    if not isinstance(states, list):
+        return None
     by_id = {p["player_id"]: p for p in states
              if isinstance(p, dict) and isinstance(p.get("player_id"), str)}
 
@@ -23,8 +25,9 @@ def active_scope(player_id, states):
         while pid in by_id and pid not in seen:
             seen.add(pid)
             state = by_id[pid]
-            target = state.get("synced_to") or state.get("active_group")
-            if not target or target == pid:
+            target = next((value for value in (state.get("synced_to"), state.get("active_group"))
+                           if isinstance(value, str) and value and value != pid), None)
+            if not target:
                 return pid
             pid = target
         return None

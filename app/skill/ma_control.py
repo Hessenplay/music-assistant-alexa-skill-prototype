@@ -40,7 +40,7 @@ async def _forward_transport(server_url, token, player_id, command):
             scope = active_scope(player_id, states)
             if scope is None:
                 return "unavailable"
-            _, members = scope
+            owner, members = scope
             if guard.reserve(members, command) is None:
                 return "duplicate"
             # From this point an exception/timeout does not prove that the server
@@ -48,7 +48,7 @@ async def _forward_transport(server_url, token, player_id, command):
             action = {"pause": client.players.pause, "stop": client.players.stop,
                       "resume": client.players.play}[command]
             await action(player_id)
-            return "forwarded"
+            return "forwarded_group" if owner != player_id or len(members) > 1 else "forwarded"
 
 
 def forward_transport(player_id, command):
@@ -65,7 +65,13 @@ def forward_transport(player_id, command):
             return await asyncio.wait_for(
                 _forward_transport(server_url, get_env_secret("MA_API_TOKEN"), player_id, command),
                 timeout=_COMMAND_TIMEOUT)
-        return asyncio.run(bounded())
+        outcome = asyncio.run(bounded())
+        if command == "resume" and outcome == "forwarded":
+            # A direct player may already be playing (MA-originated intent),
+            # in which case MA sends no new TextCommand. Claim the local action
+            # once, but only if an actual echo has not already claimed it.
+            return guard.classify(player_id, command)
+        return outcome
     except Exception as exc:
         logger.warning("Transport command outcome uncertain: %s", type(exc).__name__)
         return "uncertain"
