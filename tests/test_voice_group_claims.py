@@ -68,9 +68,9 @@ class ClaimTests(unittest.TestCase):
         item=NS(uri=A.uri,name=A.title,provider="sp",artists=[NS(name="Adele")])
         candidate=ma_search._candidate(item,"track",{"sp":"spotify"},"Spotify")
         self.assertEqual(candidate.required_provider,"Spotify")
-        with patch.object(ma_search,"_run_play",new=AsyncMock()) as run:
+        with patch.object(ma_search,"get_env_secret",return_value="test"), patch.object(ma_search,"claims",PlaybackClaims()), patch.object(ma_search,"_run_play",new=AsyncMock(return_value="provider_lock_unsupported")) as run:
             self.assertEqual(ma_search.play_selected("a","a",("a",),candidate),"provider_lock_unsupported")
-            run.assert_not_awaited()
+            run.assert_awaited_once()
 
     def test_busy_never_calls_server(self):
         guard=PlaybackClaims()
@@ -84,7 +84,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         from dataclasses import replace
         client=NS(send_command=AsyncMock())
         self.assertEqual(await ma_search._play_selected(client,"a","a",("a",),replace(A,required_provider="spotify")),"provider_lock_unsupported")
-        client.send_command.assert_not_awaited()
+        client.send_command.assert_awaited_once_with(ma_search.STRICT_CAPABILITIES)
 
     async def test_named_group_search(self):
         item=NS(uri=A.uri,name=A.title,provider="sp",artists=[NS(name="Adele")])
