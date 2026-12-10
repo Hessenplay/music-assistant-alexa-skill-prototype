@@ -63,10 +63,12 @@ def describe(candidate, german):
 def choices(handler, candidates, target_name=''):
     de = "; ".join(f"{i}. {describe(c, True)}" for i, c in enumerate(candidates, 1))
     en = "; ".join(f"{i}. {describe(c, False)}" for i, c in enumerate(candidates, 1))
+    strict_de = " Die verbindliche Anbieterbindung ist noch nicht verfügbar." if any(c.required_provider for c in candidates) else ""
+    strict_en = " Strict provider locking is not yet available." if any(c.required_provider for c in candidates) else ""
     target_de = f" auf {target_name}" if target_name else ""
     target_en = f" on {target_name}" if target_name else ""
-    return say(handler, f"Ich habe folgende Auswahl{target_de}: {de}. Welche Nummer möchtest du hören?",
-               f"Here are the options{target_en}: {en}. Which number would you like to play?", True)
+    return say(handler, f"Ich habe folgende Auswahl{target_de}: {de}. Welche Nummer möchtest du hören?{strict_de}",
+               f"Here are the options{target_en}: {en}. Which number would you like to play?{strict_en}", True)
 
 
 def play(handler, physical, target, members, candidate):
@@ -77,6 +79,9 @@ def play(handler, physical, target, members, candidate):
     if result == "target_changed":
         return say(handler, "Die Lautsprechergruppe hat sich geändert. Bitte suche erneut.",
                    "The speaker group changed. Please search again.")
+    if result == "provider_lock_unsupported":
+        return say(handler, "Music Assistant kann diesen Anbieter noch nicht verbindlich erzwingen. Es wurde nichts abgespielt.",
+                   "Music Assistant cannot yet enforce this provider. Nothing was played.")
     if result == "busy":
         return say(handler, "Für dieses Wiedergabeziel läuft bereits ein Auftrag. Bitte versuche es erneut.",
                    "A playback request is already in progress for this target. Please try again.")
