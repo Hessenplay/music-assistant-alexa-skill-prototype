@@ -56,7 +56,10 @@ def register_routes(bp):
 
     @bp.route('/latest-url', methods=['GET'])
     def latest_url():
-        snapshot = store.latest_ma()
+        player_id = request.args.get("player_id")
+        if player_id is not None and (not player_id or len(player_id) > 256):
+            return jsonify({"error": "Invalid player ID"}), 400
+        snapshot = store.select_ma(player_id) if player_id is not None else store.latest_ma()
         if not snapshot:
             return jsonify({'error': 'No URL available'}), 404
         return jsonify(snapshot)
