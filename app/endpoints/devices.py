@@ -6,6 +6,7 @@ from datetime import datetime
 from skill import device_mapping, ma_control
 from pairing_challenges import challenges
 from ha_ingress import browser_path
+from shared_store import store
 
 devices_bp = Blueprint('devices_bp', __name__)
 
@@ -79,6 +80,17 @@ def devices_page():
     for device_id in all_device_ids:
         info = seen.get(device_id, {})
         current_player = mapping.get(device_id, '')
+        state = ('Unpaired' if not current_player else 'Re-pair required' if current_player.startswith('ugp_') else
+                 'Catalog unavailable' if catalog is None else 'Paired' if current_player in catalog else 'Player missing')
+        name = (catalog or {}).get(current_player, current_player)
+        candidates = ''.join(f'<option value="{escape(pid)}"{" selected" if pid == current_player else ""}>{escape(label)} ({escape(pid)})</option>'
+                             for pid, label in sorted((catalog or {}).items(), key=lambda item: item[1].casefold())
+                             if not any(other != device_id and target == pid for other, target in mapping.items()))
+        snapshot = store.select_ma(current_player) if current_player else None
+        stream = escape(snapshot.get('title') or '(untitled)') if snapshot else 'No recent stream'
+        control = (f'<select name="player_id" required><option value="">Select Echo</option>{candidates}</select><button type="submit">Save</button>'
+                   if catalog else '<span>Catalog unavailable or empty — mapping retained</span>')
+        remove = ('<button type="submit" name="action" value="unpair" formnovalidate>Unpair</button>' if current_player else '')
         rows.append(f"""
         <tr>
             <td><code title="{escape(device_id)}">{escape(device_id[-12:])}</code></td>
@@ -87,9 +99,9 @@ def devices_page():
             <td>
                 <form method="POST" class="mapping-form">
                     <input type="hidden" name="device_id" value="{escape(device_id)}">
-                    <input type="text" name="player_id" value="{escape(current_player)}"
-                           placeholder="Physical Alexa player_id (e.g. Studio)">
-                    <button type="submit">Save</button>
+                    <p>{escape(state)} — {escape(name or '—')}</p>
+                    {control} {remove}
+                    <p>Last MA stream: {stream}</p>
                 </form>
             </td>
         </tr>""")
@@ -129,6 +141,12 @@ def devices_save():
     player_id = (request.form.get('player_id') or '').strip()
     if not device_id:
         return Response('Missing device ID', status=400)
+    if device_id not in device_mapping.load_mapping() and device_id not in _seen_devices():
+        return Response('Unknown Echo; use the spoken pairing code', status=404)
+    if request.form.get('action') == 'unpair':
+        player_id = ''
+    elif not player_id:
+        return Response('Select a physical player or explicitly unpair', status=400)
     if player_id:
         catalog = ma_control.physical_alexa_catalog()
         if catalog is None:
