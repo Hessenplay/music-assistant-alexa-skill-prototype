@@ -250,6 +250,14 @@
             "suche stattdessen auf {query}",
             "suche stattdessen über {query}"
           ]
+        },
+        {
+          "name": "ChooseLiveVersionIntent",
+          "slots": [],
+          "samples": [
+            "ich meine die live version",
+            "die live version"
+          ]
         }
       ],
       "types": []
