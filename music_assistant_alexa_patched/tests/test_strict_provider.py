@@ -39,7 +39,7 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
         cls.capabilities=staticmethod(method(controller,"strict_provider_capabilities",{}))
         cls.play=staticmethod(method(controller,"play_media",{
             "InvalidDataError":Invalid,"MediaNotFoundError":NotFound,
-            "MediaType":NS(TRACK="track",RADIO="radio",PODCAST_EPISODE="podcast_episode"),
+            "MediaType":NS(TRACK="track",RADIO="radio",PODCAST_EPISODE="podcast_episode",ALBUM="album",PLAYLIST="playlist",PODCAST="podcast"),
             "QueueOption":NS(REPLACE="replace"),"parse_uri":AsyncMock(return_value=("track","spotify","1")),
             "_resolve_audio_source_request":AsyncMock(return_value=None)}))
 
@@ -112,6 +112,6 @@ class StrictPatchTests(IsolatedAsyncioTestCase):
 
     def test_item_marker_before_queue_mutation(self):
         src=self.changes[patch.LOADER][1]
-        marker='strict_items[0].extra_attributes["alexa_required_provider_domain"]'
+        marker='queue_item.extra_attributes["alexa_required_provider_domain"]'
         self.assertLess(src.index(marker),src.index("# the request resolved in time, so the queue plays for this user from here on"))
         self.assertIn("queue_items: list[QueueItem] = strict_items if strict_items is not None",src)
