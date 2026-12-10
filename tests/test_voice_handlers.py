@@ -194,6 +194,25 @@ class HandlerTests(unittest.TestCase):
         self.assertIn("zu lange",r.output_speech.ssml)
         self.dispatch.assert_not_called()
 
+    def test_strict_provider_reports_unavailable_without_selection(self):
+        from dataclasses import replace
+        self.lookup.return_value = ma_search.SearchResponse("ok",(replace(A,required_provider="Spotify"),),"Bad",("Bad",))
+        response=self.handler.handle(request("SearchTrackIntent","Hello über Spotify"))
+        self.assertTrue(response.should_end_session)
+        self.assertIn("verbindlich",response.output_speech.ssml)
+        self.handler.handle(request("ChooseMediaIntent","1","r2"))
+        self.dispatch.assert_not_called()
+
+    def test_named_group_confirmation(self):
+        self.lookup.return_value=ma_search.SearchResponse("ok",(A,),"Group",("Bad","Group","Studio"),"Studio","Haus")
+        with patch.object(vh.device_mapping,"load_mapping",return_value={"echo":"Bad","echo2":"Studio"}):
+            r=self.handler.handle(request("SearchTrackIntent","Hello in der Gruppe Haus"))
+            self.assertFalse(r.should_end_session)
+            self.assertIn("Haus",r.output_speech.ssml)
+            self.dispatch.assert_not_called()
+            self.handler.handle(request("ChooseMediaIntent","1","r2"))
+        self.dispatch.assert_called_once_with("Studio","Group",("Bad","Group","Studio"),A)
+
     def test_truncated_result_never_dispatches(self):
         self.lookup.return_value = ma_search.SearchResponse("refine", (A,), "Bad", ("Bad",))
         self.handler.handle(request("SearchTrackIntent", "Hello"))
