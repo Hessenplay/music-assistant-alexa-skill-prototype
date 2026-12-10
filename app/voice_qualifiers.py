@@ -9,6 +9,7 @@ class Query:
     creator: str | None = None
     provider: str | None = None
     room: str | None = None
+    podcast: str | None = None
     qualified: bool = False
 
 def parse_query(text, german=True):
@@ -21,9 +22,9 @@ def parse_query(text, german=True):
     if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200:
         return None
     # Longer markers first. Do not infer a provider/room from a bare noun.
-    markers = {"von":"creator", "über":"provider", "im raum":"room",
+    markers = {"von":"creator", "über":"provider", "aus dem podcast":"podcast", "aus podcast":"podcast", "im raum":"room",
                "in raum":"room", "im":"room", "in der":"room", "in dem":"room"} if german else {
-               "by":"creator", "via":"provider", "on provider":"provider",
+               "by":"creator", "via":"provider", "on provider":"provider", "from podcast":"podcast",
                "in room":"room", "in the":"room", "in":"room"}
     pattern = r"\s+(" + "|".join(re.escape(k) for k in sorted(markers, key=len, reverse=True)) + r")\s+"
     parts = re.split(pattern, text.strip(), flags=re.IGNORECASE)
