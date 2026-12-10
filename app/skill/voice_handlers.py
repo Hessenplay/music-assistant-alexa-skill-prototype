@@ -63,12 +63,17 @@ def describe(candidate, german):
 def choices(handler, candidates, target_name=''):
     de = "; ".join(f"{i}. {describe(c, True)}" for i, c in enumerate(candidates, 1))
     en = "; ".join(f"{i}. {describe(c, False)}" for i, c in enumerate(candidates, 1))
-    strict_de = " Die verbindliche Anbieterbindung ist noch nicht verfügbar." if any(c.required_provider for c in candidates) else ""
-    strict_en = " Strict provider locking is not yet available." if any(c.required_provider for c in candidates) else ""
     target_de = f" auf {target_name}" if target_name else ""
     target_en = f" on {target_name}" if target_name else ""
-    return say(handler, f"Ich habe folgende Auswahl{target_de}: {de}. Welche Nummer möchtest du hören?{strict_de}",
-               f"Here are the options{target_en}: {en}. Which number would you like to play?{strict_en}", True)
+    return say(handler, f"Ich habe folgende Auswahl{target_de}: {de}. Welche Nummer möchtest du hören?",
+               f"Here are the options{target_en}: {en}. Which number would you like to play?", True)
+
+
+def provider_blocked(handler, candidates):
+    de = "; ".join(describe(c, True) for c in candidates)
+    en = "; ".join(describe(c, False) for c in candidates)
+    return say(handler, f"Gefunden: {de}. Music Assistant kann den Anbieter noch nicht verbindlich erzwingen. Es wurde kein Wiedergabebefehl gesendet.",
+               f"Found: {en}. Music Assistant cannot yet enforce the requested provider. No play command was sent.")
 
 
 def play(handler, physical, target, members, candidate):
@@ -211,6 +216,8 @@ class VoiceSearchHandler(AbstractRequestHandler):
         if selection.status == "exact" and intent != "SearchMediaIntent" and not parsed.qualified and len(result.members) == 1:
             return play(h, physical, result.target, result.members, selection.candidates[0])
         candidates = selection.candidates
+        if any(c.required_provider for c in candidates):
+            return provider_blocked(h, candidates)
         if len({normalize(describe(c, True)) for c in candidates}) != len(candidates):
             return say(h, "Die Treffer lassen sich nicht eindeutig unterscheiden. Bitte suche genauer.",
                        "The results cannot be distinguished. Please refine your search.")
@@ -248,6 +255,9 @@ class VoiceSearchHandler(AbstractRequestHandler):
             dialogues.cancel(device, session)
             return say(h, "Keine eindeutige neue Auswahl. Bitte suche erneut.",
                        "No distinct new selection. Please search again.")
+        if any(c.required_provider for c in selection.candidates):
+            dialogues.cancel(device, session)
+            return provider_blocked(h, selection.candidates)
         if not dialogues.revise(device, session, d, selection.candidates, parsed):
             return say(h, "Die Auswahl ist abgelaufen. Bitte suche erneut.", "The selection expired. Please search again.")
         return choices(h, selection.candidates, d.target_name)
