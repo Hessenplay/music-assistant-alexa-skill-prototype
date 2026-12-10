@@ -68,6 +68,8 @@ def controller_patch(source):
         """
         Play media item(s) on the given queue.''')
     source = once(source, '''        # A live source is not queue content: it plays on the player while the queue''', '''        if required_provider is not None:
+            if not self.strict_provider_capabilities()["ready"]:
+                raise InvalidCommand("Strict provider contract is not ready")
             # Experimental v1: explicit replacement, exact provider URI, finite containers.
             if (not isinstance(required_provider, str) or not required_provider
                     or len(required_provider) > 80
