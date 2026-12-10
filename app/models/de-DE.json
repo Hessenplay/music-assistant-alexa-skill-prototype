@@ -183,6 +183,73 @@
           "samples": [
             "spiele podcastfolge {query}"
           ]
+        },
+        {
+          "name": "RepeatMediaChoicesIntent",
+          "slots": [],
+          "samples": [
+            "wiederhole die auswahl",
+            "wiederhole die treffer"
+          ]
+        },
+        {
+          "name": "RejectMediaChoicesIntent",
+          "slots": [],
+          "samples": [
+            "keiner davon",
+            "keiner der treffer"
+          ]
+        },
+        {
+          "name": "ChooseCreatorIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ich meine den titel von {query}",
+            "ich meine den künstler {query}"
+          ]
+        },
+        {
+          "name": "ChooseVersionIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ich meine die version {query}",
+            "ich möchte die version {query}"
+          ]
+        },
+        {
+          "name": "ChooseTitleIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ich meine den titel {query}"
+          ]
+        },
+        {
+          "name": "RefineProviderIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "suche stattdessen auf {query}",
+            "suche stattdessen über {query}"
+          ]
         }
       ],
       "types": []
