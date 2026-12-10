@@ -1,70 +1,182 @@
 {
-    "interactionModel": {
-        "languageModel": {
-            "invocationName": "my radio",
-            "intents": [
-                {
-                    "name": "PlayAudio",
-                    "slots": [],
-                    "samples": [
-                        "play",
-                        "start",
-                        "play my radio",
-                        "play my radio please",
-                        "start my radio",
-                        "start my radio please",
-                        "start the radio",
-                        "start the radio please",
-                        "start the audio",
-                        "start the audio please",
-                        "play the audio",
-                        "play the audio please",
-                        "start the music",
-                        "start the music please",
-                        "play the music",
-                        "play the music please"
-                    ]
-                },
-                {
-                    "name": "AMAZON.PauseIntent",
-                    "samples": []
-                },
-                {
-                    "name": "AMAZON.ResumeIntent",
-                    "samples": []
-                },
-                {
-                    "name": "AMAZON.HelpIntent",
-                    "samples": [
-                        "help me please",
-                        "help please",
-                        "what should i do",
-                        "what's next",
-                        "how can I listen to my radio",
-                        "tell me how to play",
-                        "tell me how to stop",
-                        "tell me how to resume",
-                        "how to stop"
-                    ]
-                },
-                {
-                    "name": "AMAZON.StopIntent",
-                    "samples": []
-                },
-                {
-                    "name": "AMAZON.CancelIntent",
-                    "samples": []
-                },
-                {
-                    "name": "AMAZON.StartOverIntent",
-                    "samples": []
-                },
-                {
-                    "name": "AMAZON.FallbackIntent",
-                    "samples": []
-                }
-            ],
-            "types": []
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "my radio",
+      "intents": [
+        {
+          "name": "PlayAudio",
+          "slots": [],
+          "samples": [
+            "play",
+            "start",
+            "play my radio",
+            "play my radio please",
+            "start my radio",
+            "start my radio please",
+            "start the radio",
+            "start the radio please",
+            "start the audio",
+            "start the audio please",
+            "play the audio",
+            "play the audio please",
+            "start the music",
+            "start the music please",
+            "play the music",
+            "play the music please"
+          ]
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": [
+            "help me please",
+            "help please",
+            "what should i do",
+            "what's next",
+            "how can I listen to my radio",
+            "tell me how to play",
+            "tell me how to stop",
+            "tell me how to resume",
+            "how to stop"
+          ]
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StartOverIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "SearchTrackIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find song {query}",
+            "play song {query}"
+          ]
+        },
+        {
+          "name": "SearchAlbumIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find album {query}",
+            "play album {query}"
+          ]
+        },
+        {
+          "name": "SearchArtistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find artist {query}",
+            "play artist {query}"
+          ]
+        },
+        {
+          "name": "SearchPlaylistIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find playlist {query}",
+            "play playlist {query}"
+          ]
+        },
+        {
+          "name": "SearchRadioIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find radio station {query}",
+            "play radio station {query}"
+          ]
+        },
+        {
+          "name": "SearchPodcastIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "find podcast {query}",
+            "play podcast {query}"
+          ]
+        },
+        {
+          "name": "SearchMediaIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "search for {query}"
+          ]
+        },
+        {
+          "name": "ChooseMediaIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "number {number}",
+            "choose {number}",
+            "{number}"
+          ]
+        },
+        {
+          "name": "CancelMediaSearchIntent",
+          "slots": [],
+          "samples": [
+            "cancel search",
+            "cancel selection"
+          ]
         }
+      ],
+      "types": []
     }
+  }
 }
