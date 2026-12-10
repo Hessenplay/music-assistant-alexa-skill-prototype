@@ -1,6 +1,6 @@
 # Use the original release image; do not rebuild or fork the MA server.
 FROM ghcr.io/music-assistant/server:2.10.15
-ARG BUILD_VERSION=2.10.15-p2
+ARG BUILD_VERSION=2.10.15-p3-exp1
 ARG BUILD_ARCH
 LABEL io.hass.version="${BUILD_VERSION}" \
       io.hass.name="Music Assistant - Alexa Command Patch" \
@@ -15,10 +15,10 @@ RUN /app/venv/bin/python /tmp/ma-alexa-command-patch.py && \
 
 COPY apply_recovery.py /tmp/apply_recovery.py
 COPY apply_diagnostics.py /tmp/apply_diagnostics.py
-RUN /app/venv/bin/python /tmp/apply_recovery.py && \
-    /app/venv/bin/python /tmp/apply_diagnostics.py && \
+COPY apply_strict_provider.py /tmp/apply_strict_provider.py
+RUN /app/venv/bin/python /tmp/apply_strict_provider.py && \
     /app/venv/bin/python -m compileall -q -f /app/venv/lib/python*/site-packages/music_assistant/controllers/player_queues /app/venv/lib/python*/site-packages/music_assistant/controllers/streams && \
-    rm /tmp/apply_recovery.py /tmp/apply_diagnostics.py
+    rm /tmp/apply_recovery.py /tmp/apply_diagnostics.py /tmp/apply_strict_provider.py
 
 COPY import_backup.py /usr/local/lib/ma-alexa-import.py
 COPY entrypoint.sh /usr/local/bin/ma-alexa-patched-entrypoint.sh
