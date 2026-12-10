@@ -20,7 +20,6 @@ SEARCH_LIMIT = 25
 FIELDS = {
     "track": "tracks", "album": "albums", "artist": "artists",
     "playlist": "playlists", "radio": "radio", "podcast": "podcasts",
-    "podcast_episode": "podcast_episodes",
 }
 
 
@@ -54,7 +53,7 @@ def _candidate(item, media_type, providers, explicit_provider):
     domain = providers.get(provider_id, provider_id)
     if not isinstance(uri, str) or not uri or not isinstance(title, str) or not title:
         return None
-    if not getattr(item, "available", True):
+    if not getattr(item, "available", True) or not getattr(item, "is_playable", True):
         return None
     # Library objects can resolve to multiple streaming providers. Do not
     # treat a library URI as proof that an explicitly requested provider plays.
@@ -68,6 +67,10 @@ async def _search(client, physical_player, query, media_type=None, provider=None
         return SearchResponse("invalid")
     if media_type is not None and media_type not in MEDIA_TYPES:
         return SearchResponse("invalid")
+    if media_type == "podcast_episode":
+        # SearchResults in pinned models 1.1.189 has no episode collection.
+        # Episode lookup requires selecting the parent podcast first.
+        return SearchResponse("unsupported")
     fields = {k: v for k, v in FIELDS.items() if not media_type or k == media_type}
     types = []
     for key in fields:
