@@ -265,26 +265,10 @@ def _device_id_from(handler_input):
 
 
 def _sync_to_ma_unless_echo(handler_input, command):
-    """Best-effort: forward pause/stop/resume to MA, unless this request is
-    the echo of a command we ourselves just triggered on MA (see ma_control
-    docstring for why that echo happens and must be suppressed once).
-
-    Always lets the caller's normal Alexa-side action proceed regardless of
-    outcome here - this is a secondary sync, not the primary response.
-    """
-    device_id = _device_id_from(handler_input)
-
-    if ma_control.is_echo_of_ma_command(device_id, command):
-        logger.info("Suppressing MA %s: echo of our own MA-triggered command", command)
-        return
-
-    player_id = device_mapping.get_physical_player_for_device(device_id)
-    if not player_id:
-        return
-
-    ma_control.mark_ma_triggered(device_id, command)
-    if not ma_control.send_player_command(player_id, command):
-        logger.warning("Failed to sync %s to MA player %s", command, player_id)
+    player_id = device_mapping.get_physical_player_for_device(_device_id_from(handler_input))
+    outcome = ma_control.forward_transport(player_id, command)
+    logger.info("Transport %s outcome: %s", command, outcome)
+    return outcome
 
 
 class NextOrPreviousIntentHandler(AbstractRequestHandler):
@@ -335,7 +319,9 @@ class CancelOrStopIntentHandler(AbstractRequestHandler):
         # type: (HandlerInput) -> Response
         logger.info("In CancelOrStopIntentHandler")
         _ = handler_input.attributes_manager.request_attributes["_"]
-        _sync_to_ma_unless_echo(handler_input, "stop")
+        outcome = _sync_to_ma_unless_echo(handler_input, "stop")
+        if outcome == "duplicate":
+            return handler_input.response_builder.response
         return util.stop(_(data.STOP_MSG), handler_input.response_builder, supports_apl=_supports_apl(handler_input))
 
 
@@ -353,7 +339,9 @@ class PauseIntentHandler(AbstractRequestHandler):
         if getattr(handler_input.request_envelope, 'session', None):
             session_new = bool(handler_input.request_envelope.session.new)
 
-        _sync_to_ma_unless_echo(handler_input, "pause")
+        outcome = _sync_to_ma_unless_echo(handler_input, "pause")
+        if outcome == "duplicate":
+            return handler_input.response_builder.response
 
         return util.pause(text=None,
                   response_builder=handler_input.response_builder,
@@ -373,7 +361,16 @@ class ResumeIntentHandler(AbstractRequestHandler):
         request = handler_input.request_envelope.request
         _ = handler_input.attributes_manager.request_attributes["_"]
 
-        _sync_to_ma_unless_echo(handler_input, "resume")
+        outcome = _sync_to_ma_unless_echo(handler_input, "resume")
+        # MA owns resume: its fresh play request or echoed intent supplies audio.
+        # Never issue an additional stale stream when the outcome is uncertain.
+        if outcome in {"forwarded", "duplicate", "uncertain"}:
+            return handler_input.response_builder.set_should_end_session(True).response
+        if outcome != "echo":
+            handler_input.response_builder.speak(_speech(handler_input,
+                "Music Assistant konnte die Wiedergabe nicht fortsetzen.",
+                "Music Assistant could not resume playback.")).set_should_end_session(True)
+            return handler_input.response_builder.response
 
         url, _audio = _get_stream_url(request)
         if not url:
@@ -700,6 +697,8 @@ class PauseCommandHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("In PauseCommandHandler")
+        if _sync_to_ma_unless_echo(handler_input, "pause") == "duplicate":
+            return handler_input.response_builder.response
         return util.stop(text=None,
                          response_builder=handler_input.response_builder,
                          supports_apl=_supports_apl(handler_input))

@@ -5,20 +5,13 @@ Next/Previous/StartOver are safe to send unconditionally: MA handles them
 at the queue level and reacts by pushing new content via /ma/push-url,
 not by speaking a command-like phrase.
 
-Pause/Stop/Resume are different: the `alexa` MA player provider
-implements them by speaking the corresponding phrase back into the
-device via alexapy (Alexa.TextCommand - a direct API call, not TTS
-through the speaker, so it reliably re-triggers a real intent request).
-That would loop back into this same skill. Callers MUST use
-mark_ma_triggered()/is_echo_of_ma_command() to suppress exactly the
-one echoed intent this causes, rather than calling send_player_command
-for these unconditionally.
+Pause/Stop/Resume can echo through Alexa TextCommand. Use forward_transport
+for these commands so every currently active member is guarded. Origin
+identification remains heuristic until a distinct control protocol exists.
 """
 
 import asyncio
 import logging
-import threading
-import time
 
 import aiohttp
 from music_assistant_client import MusicAssistantClient
@@ -30,45 +23,52 @@ from music_assistant_client.exceptions import (
 from music_assistant_models.errors import MusicAssistantError
 
 from env_secrets import get_env_secret
+from transport_guard import guard, active_scope
 
 logger = logging.getLogger(__name__)
 
 SUPPORTED_COMMANDS = ("next", "previous", "start_over", "pause", "stop", "resume")
 
-# How long to suppress the echoed intent caused by pause/stop/resume.
-# Alexa.TextCommand is a direct API call (not acoustic), so the round trip
-# is consistently fast; this just needs to comfortably cover it.
-_ECHO_SUPPRESS_SECONDS = 15
 _COMMAND_TIMEOUT = 3
-_recent_ma_triggered = {}
-_recent_lock = threading.Lock()
 
 
-def mark_ma_triggered(device_id, command):
-    """Record that we're about to send `command` to MA for device_id.
+async def _forward_transport(server_url, token, player_id, command):
+    async with aiohttp.ClientSession() as session:
+        async with MusicAssistantClient(server_url, session, token=token) as client:
+            # Fresh server state, not the client's possibly stale initial cache.
+            states = await client.send_command("players/all")
+            scope = active_scope(player_id, states)
+            if scope is None:
+                return "unavailable"
+            _, members = scope
+            if guard.reserve(members, command) is None:
+                return "duplicate"
+            # From this point an exception/timeout does not prove that the server
+            # did not receive the command. Keep the reservation until it expires.
+            action = {"pause": client.players.pause, "stop": client.players.stop,
+                      "resume": client.players.play}[command]
+            await action(player_id)
+            return "forwarded"
 
-    Call this immediately before send_player_command() for pause/stop/resume,
-    so the intent MA's alexa provider echoes back gets recognized and not
-    re-forwarded to MA again.
-    """
-    if not device_id:
-        return
-    with _recent_lock:
-        now = time.monotonic()
-        expired = [key for key, expiry in _recent_ma_triggered.items() if expiry < now]
-        for key in expired:
-            _recent_ma_triggered.pop(key, None)
-        _recent_ma_triggered[(device_id, command)] = now + _ECHO_SUPPRESS_SECONDS
 
-
-def is_echo_of_ma_command(device_id, command):
-    """Check (and consume) whether this looks like the echo of our own MA command."""
-    if not device_id:
-        return False
-    key = (device_id, command)
-    with _recent_lock:
-        expires_at = _recent_ma_triggered.pop(key, None)
-    return expires_at is not None and expires_at >= time.monotonic()
+def forward_transport(player_id, command):
+    if not player_id:
+        return "unmapped"
+    outcome = guard.classify(player_id, command)
+    if outcome != "new":
+        return outcome
+    server_url = get_env_secret("MA_API_URL")
+    if not server_url:
+        return "unavailable"
+    try:
+        async def bounded():
+            return await asyncio.wait_for(
+                _forward_transport(server_url, get_env_secret("MA_API_TOKEN"), player_id, command),
+                timeout=_COMMAND_TIMEOUT)
+        return asyncio.run(bounded())
+    except Exception as exc:
+        logger.warning("Transport command outcome uncertain: %s", type(exc).__name__)
+        return "uncertain"
 
 
 async def _play_relative_index(client, player_id, offset):
