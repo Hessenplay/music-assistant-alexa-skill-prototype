@@ -61,6 +61,21 @@ class StreamStore:
             self._latest = snapshot
             return dict(snapshot)
 
+    def issue_if_current(self, player_id, version, issue):
+        """Atomically validate a local generation and build a short local directive.
+
+        The callback must not perform network IO. This does not order upstream
+        pushes or Alexa's delivery of an already-created response.
+        """
+        with self._lock:
+            item = self._sessions.get(player_id)
+            if (not player_id or version is None or not item
+                    or self._clock() - item[0] > MAPPED_MAX_AGE
+                    or item[1]["version"] != version):
+                return False
+            issue()
+            return True
+
     def latest_ma(self):
         with self._lock:
             return dict(self._latest) if self._latest else None
