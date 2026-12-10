@@ -29,14 +29,16 @@ jobs:
       - name: Isolated MA runtime and authenticated API smoke
         run: |
           docker network create --internal ma-strict-ci
-          docker run -d --name ma-strict-runtime --network ma-strict-ci \
+          docker run -d --name ma-strict-runtime --network ma-strict-ci --entrypoint /usr/bin/tini \
             -v "$PWD/music_assistant_alexa_patched/smoke_strict_runtime.py:/tmp/smoke_strict_runtime.py:ro" \
-            ma-strict-provider:experimental
+            ma-strict-provider:experimental -s -- /usr/local/bin/entrypoint.sh --data-dir /data --cache-dir /data/.cache --safe-mode
           docker exec ma-strict-runtime /app/venv/bin/python /tmp/smoke_strict_runtime.py
           docker restart ma-strict-runtime
           docker exec ma-strict-runtime /app/venv/bin/python /tmp/smoke_strict_runtime.py
       - name: Cleanup isolated runtime
         if: always()
         run: |
-          docker rm -f ma-strict-runtime || true
+          docker inspect --format '{{json .State}}' ma-strict-runtime || true
+          docker logs --tail 100 ma-strict-runtime || true
+          docker rm -f -v ma-strict-runtime || true
           docker network rm ma-strict-ci || true
