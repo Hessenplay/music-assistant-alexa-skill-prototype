@@ -86,7 +86,7 @@ def resolve_named_scope(states, name, allowed, group=False, aliases=None):
         if not scope or scope[0] != pid or len(scope[1]) < 2:
             continue
         physical = scope[1] & set(allowed)
-        if physical and scope[1] <= (set(allowed) | {pid}):
+        if len(physical) >= 2 and scope[1] <= (set(allowed) | {pid}):
             valid[pid] = sorted(physical)[0]
     if len(valid) != 1:
         return ("ambiguous" if valid else "not_found"), None
