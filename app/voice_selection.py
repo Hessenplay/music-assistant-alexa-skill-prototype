@@ -19,6 +19,7 @@ class Candidate:
     title: str
     creator: str = ""
     provider: str = ""
+    version: str = ""
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ class Dialogue:
     target: str
     candidates: tuple[Candidate, ...]
     expires: float
+    members: tuple[str, ...] = ()
 
 
 class Dialogues:
@@ -80,7 +82,7 @@ class Dialogues:
         now = self.clock()
         self.pending = {k: v for k, v in self.pending.items() if v.expires > now}
 
-    def open(self, device_id, session_id, target, candidates):
+    def open(self, device_id, session_id, target, candidates, members=()):
         with self.lock:
             self._prune()
             candidates = tuple(candidates)
@@ -88,7 +90,7 @@ class Dialogues:
                 return False
             if device_id not in self.pending and len(self.pending) >= self.capacity:
                 return False
-            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl)
+            self.pending[device_id] = Dialogue(session_id, target, candidates, self.clock() + self.ttl, tuple(members))
             return True
 
     def choose(self, device_id, session_id, target, number):
@@ -102,8 +104,21 @@ class Dialogues:
             del self.pending[device_id]
             return d.candidates[number - 1]
 
+    def consume(self, device_id, session_id, number):
+        """Atomically consume the original selection, retaining its target snapshot."""
+        with self.lock:
+            self._prune()
+            d = self.pending.get(device_id)
+            if not d or d.session_id != session_id:
+                return "missing", None, None
+            if type(number) is not int or not 1 <= number <= len(d.candidates):
+                return "invalid", d, None
+            del self.pending[device_id]
+            return "selected", d, d.candidates[number - 1]
+
     def cancel(self, device_id, session_id):
         with self.lock:
+            self._prune()
             d = self.pending.get(device_id)
             if d and d.session_id == session_id:
                 del self.pending[device_id]
