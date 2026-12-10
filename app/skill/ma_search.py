@@ -66,15 +66,15 @@ def _candidate(item, media_type, providers, explicit_provider):
     return Candidate(uri, media_type, title, _creator(item), domain or "", getattr(item, "version", "") or "")
 
 
-async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=()):
+async def _search(client, physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None):
     if not physical_player or not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
         return SearchResponse("invalid")
     if media_type is not None and media_type not in MEDIA_TYPES:
         return SearchResponse("invalid")
-    if media_type == "podcast_episode":
-        # SearchResults in pinned models 1.1.189 has no episode collection.
-        # Episode lookup requires selecting the parent podcast first.
+    if media_type == "podcast_episode" and not podcast:
         return SearchResponse("unsupported")
+    if podcast and media_type != "podcast_episode":
+        return SearchResponse("invalid")
     fields = {k: v for k, v in FIELDS.items() if not media_type or k == media_type}
     types = []
     for key in fields:
@@ -99,6 +99,9 @@ async def _search(client, physical_player, query, media_type=None, provider=None
     providers = _provider_names(client)
     if provider and normalize(provider) not in {normalize(v) for v in providers.values() if v}:
         return SearchResponse("provider_unavailable")
+    if media_type == "podcast_episode":
+        return await _episode_search(client, query, podcast, provider, creator, providers,
+                                     owner, members, physical_player, target_name)
     result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
     candidates = []
     truncated = False
@@ -118,20 +121,56 @@ async def _search(client, physical_player, query, media_type=None, provider=None
     return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner, tuple(sorted(members)), physical_player, target_name)
 
 
+async def _episode_search(client, query, podcast, provider, creator, providers,
+                          owner, members, physical_player, target_name):
+    """Pinned client exposes episode traversal, not global episode search."""
+    result = await client.music.search(podcast, media_types=[MediaType.PODCAST], limit=SEARCH_LIMIT)
+    parents = getattr(result, "podcasts", None)
+    if parents is None:
+        return SearchResponse("unsupported")
+    if len(parents) >= SEARCH_LIMIT:
+        return SearchResponse("refine")
+    exact = {}
+    for item in parents:
+        candidate = _candidate(item, "podcast", providers, provider)
+        if candidate and normalize(candidate.title) == normalize(podcast):
+            exact[candidate.uri] = item
+    if len(exact) != 1:
+        return SearchResponse("podcast_ambiguous" if exact else "podcast_not_found")
+    parent = next(iter(exact.values()))
+    item_id = getattr(parent, "item_id", None)
+    provider_id = getattr(parent, "provider", None)
+    if not item_id or not provider_id:
+        return SearchResponse("unsupported")
+    episodes = await client.music.get_podcast_episodes(item_id, provider_id)
+    if len(episodes) > 5000:
+        return SearchResponse("refine")
+    candidates = []
+    for item in episodes:
+        candidate = _candidate(item, "podcast_episode", providers, provider)
+        if candidate is None or normalize(query) not in normalize(candidate.title):
+            continue
+        if creator and normalize(candidate.creator) != normalize(creator):
+            continue
+        candidates.append(candidate)
+    return SearchResponse("ok", tuple(candidates), owner, tuple(sorted(members)),
+                          physical_player, target_name)
+
+
 async def _run(server_url, token, *args):
     async with aiohttp.ClientSession() as session:
         async with MusicAssistantClient(server_url, session, token=token) as client:
             return await _search(client, *args)
 
 
-def search_media(physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=()):
+def search_media(physical_player, query, media_type=None, provider=None, creator=None, room=None, allowed=(), podcast=None):
     server = get_env_secret("MA_API_URL")
     if not server:
         return SearchResponse("unavailable")
     try:
         async def bounded():
             return await asyncio.wait_for(_run(server, get_env_secret("MA_API_TOKEN"),
-                physical_player, query, media_type, provider, creator, room, allowed), timeout=SEARCH_TIMEOUT)
+                physical_player, query, media_type, provider, creator, room, allowed, podcast), timeout=SEARCH_TIMEOUT)
         return asyncio.run(bounded())
     except Exception as exc:
         # Never log spoken queries, tokens or provider response bodies.
