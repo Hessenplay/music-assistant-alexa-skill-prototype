@@ -85,6 +85,13 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.send_command.await_count,3)
         c.player_queues.play_media.assert_not_awaited()
 
+    def test_domain_uri_retains_known_provider_instance(self):
+        item=NS(uri="spotify://track/a",name="Hello",provider="spotify_test")
+        strict=m._candidate(item,"track",{"spotify_test":"spotify"},"Spotify")
+        normal=m._candidate(item,"track",{"spotify_test":"spotify"},None)
+        self.assertEqual(strict.uri,"spotify_test://track/a")
+        self.assertEqual(normal.uri,"spotify://track/a")
+
     def test_search_selection_requires_advertised_type(self):
         self.assertFalse(m.strict_selection_supported(m.SearchResponse("ok",(A,)),(A,)))
         self.assertTrue(m.strict_selection_supported(m.SearchResponse("ok",(A,),strict_media_types=("track",)),(A,)))
