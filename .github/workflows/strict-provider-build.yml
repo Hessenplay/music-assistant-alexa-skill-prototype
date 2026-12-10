@@ -25,3 +25,18 @@ jobs:
           docker run --rm --entrypoint /app/venv/bin/python ma-strict-provider:experimental -c 'import importlib.metadata; assert importlib.metadata.version("music-assistant") == "2.10.15"; from music_assistant.controllers.player_queues.controller import PlayerQueuesController; assert PlayerQueuesController.strict_provider_capabilities(None)["ready"] is False'
 
           docker run --rm -v "$PWD/music_assistant_alexa_patched/smoke_strict_cache.py:/tmp/smoke_strict_cache.py:ro" --entrypoint /app/venv/bin/python ma-strict-provider:experimental /tmp/smoke_strict_cache.py
+
+      - name: Isolated MA runtime and authenticated API smoke
+        run: |
+          docker network create --internal ma-strict-ci
+          docker run -d --name ma-strict-runtime --network ma-strict-ci \
+            -v "$PWD/music_assistant_alexa_patched/smoke_strict_runtime.py:/tmp/smoke_strict_runtime.py:ro" \
+            ma-strict-provider:experimental
+          docker exec ma-strict-runtime /app/venv/bin/python /tmp/smoke_strict_runtime.py
+          docker restart ma-strict-runtime
+          docker exec ma-strict-runtime /app/venv/bin/python /tmp/smoke_strict_runtime.py
+      - name: Cleanup isolated runtime
+        if: always()
+        run: |
+          docker rm -f ma-strict-runtime || true
+          docker network rm ma-strict-ci || true
