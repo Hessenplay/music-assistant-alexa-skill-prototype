@@ -16,7 +16,7 @@ INTENTS = {
     "SearchMediaIntent": None, "SearchPodcastEpisodeIntent": "podcast_episode",
 }
 FOLLOWUPS = {"RepeatMediaChoicesIntent", "RejectMediaChoicesIntent", "ChooseCreatorIntent",
-             "ChooseVersionIntent", "ChooseTitleIntent", "RefineProviderIntent"}
+             "ChooseVersionIntent", "ChooseTitleIntent", "RefineProviderIntent", "ChooseLiveVersionIntent"}
 dialogues = Dialogues()
 _lock = RLock()
 _busy = set()
@@ -129,9 +129,9 @@ class VoiceSearchHandler(AbstractRequestHandler):
                 return say(h, "Keiner der Treffer ausgewählt. Bitte suche erneut.", "No result selected. Please search again.")
             if intent == "RefineProviderIntent":
                 return self._refine_provider(h, device, session, physical, d)
-            if intent in {"ChooseCreatorIntent", "ChooseVersionIntent", "ChooseTitleIntent"}:
-                field = {"ChooseCreatorIntent":"creator", "ChooseVersionIntent":"version", "ChooseTitleIntent":"title"}[intent]
-                status, original, candidate = dialogues.consume_named(device, session, field, slot(h, "query"))
+            if intent in {"ChooseCreatorIntent", "ChooseVersionIntent", "ChooseTitleIntent", "ChooseLiveVersionIntent"}:
+                field = {"ChooseCreatorIntent":"creator", "ChooseVersionIntent":"version", "ChooseTitleIntent":"title", "ChooseLiveVersionIntent":"version"}[intent]
+                status, original, candidate = dialogues.consume_named(device, session, field, "live" if intent == "ChooseLiveVersionIntent" else slot(h, "query"))
                 if status == "selected":
                     return play(h, original.physical_player, original.target, original.members, candidate)
                 if status == "missing":
