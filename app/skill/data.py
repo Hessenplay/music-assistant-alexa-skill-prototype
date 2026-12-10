@@ -44,7 +44,7 @@ def _format(payload):
 
 @contextmanager
 def request_scope():
-    token = _scope.set({"player_id": None, "locale": "", "info": _format(None)})
+    token = _scope.set({"player_id": None, "locale": "", "info": _format(None), "version": None})
     try:
         yield
     finally:
@@ -52,7 +52,7 @@ def request_scope():
 
 
 def bind_request(player_id, locale):
-    _scope.set({"player_id": player_id, "locale": locale or "", "info": _format(None)})
+    _scope.set({"player_id": player_id, "locale": locale or "", "info": _format(None), "version": None})
 
 
 def _metadata_view():
@@ -80,9 +80,14 @@ def missing_stream_message():
         "Music Assistant is connected. Start playback on this speaker first.")
 
 
+def current_target():
+    scope = _scope.get()
+    return (scope.get("player_id"), scope.get("version")) if scope is not None else (None, None)
+
+
 def get_latest(*args, **kwargs):
     scope = _scope.get()
     snapshot = (store.select_ma(scope["player_id"]) if scope["player_id"] else None) if scope is not None else store.latest_ma()
     if scope is not None:
-        _scope.set({**scope, "info": _format(snapshot)})
+        _scope.set({**scope, "info": _format(snapshot), "version": snapshot["version"] if snapshot else None})
     return {"changed": bool(snapshot)}
