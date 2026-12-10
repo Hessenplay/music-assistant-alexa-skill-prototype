@@ -13,6 +13,7 @@ from ask_sdk_model import Response
 
 from . import data, util, device_mapping, ma_control
 from playback_ledger import ledger
+from pairing_challenges import challenges
 
 
 def _speech(handler_input, german, english):
@@ -185,6 +186,19 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
 
         _ = handler_input.attributes_manager.request_attributes["_"]
         request = handler_input.request_envelope.request
+        device_id = _device_id_from(handler_input)
+        if not device_mapping.get_physical_player_for_device(device_id):
+            code = challenges.issue(device_id)
+            if code:
+                digits = " ".join(code)
+                message = _speech(handler_input,
+                    f"Dieses Gerät muss einmalig gekoppelt werden. Dein Code lautet {digits}. Gib ihn in der Geräteverwaltung ein.",
+                    f"This device needs one-time pairing. Your code is {digits}. Enter it in device settings.")
+            else:
+                message = _speech(handler_input, "Dieses Gerät konnte nicht identifiziert werden.",
+                                  "This device could not be identified.")
+            handler_input.response_builder.speak(message).set_should_end_session(True)
+            return handler_input.response_builder.response
         url, _audio = _get_stream_url(request)
         logger.info("Stream URL present: %s", bool(url))
 
@@ -264,7 +278,7 @@ def _sync_to_ma_unless_echo(handler_input, command):
         logger.info("Suppressing MA %s: echo of our own MA-triggered command", command)
         return
 
-    player_id = device_mapping.get_player_for_device(device_id)
+    player_id = device_mapping.get_physical_player_for_device(device_id)
     if not player_id:
         return
 
@@ -294,7 +308,7 @@ class NextOrPreviousIntentHandler(AbstractRequestHandler):
         command = "next" if intent_name == "AMAZON.NextIntent" else "previous"
 
         device_id = _device_id_from(handler_input)
-        player_id = device_mapping.get_player_for_device(device_id)
+        player_id = device_mapping.get_physical_player_for_device(device_id)
         if not player_id:
             logger.warning("No MA player mapped for requesting device")
             handler_input.response_builder.speak(
@@ -396,7 +410,7 @@ class StartOverIntentHandler(AbstractRequestHandler):
         _ = handler_input.attributes_manager.request_attributes["_"]
 
         device_id = _device_id_from(handler_input)
-        player_id = device_mapping.get_player_for_device(device_id)
+        player_id = device_mapping.get_physical_player_for_device(device_id)
         if not player_id:
             logger.warning("No MA player mapped for requesting device")
             handler_input.response_builder.speak(
@@ -662,7 +676,7 @@ class NextOrPreviousCommandHandler(AbstractRequestHandler):
         command = "next" if "Next" in req_type else "previous"
 
         device_id = _device_id_from(handler_input)
-        player_id = device_mapping.get_player_for_device(device_id)
+        player_id = device_mapping.get_physical_player_for_device(device_id)
         if player_id:
             ma_control.send_player_command(player_id, command)
         else:
@@ -719,7 +733,7 @@ class DeviceContextInterceptor(AbstractRequestInterceptor):
     """Bind metadata to the verified requesting Echo, not process-global state."""
     def process(self, handler_input):
         device_id = _device_id_from(handler_input)
-        player_id = device_mapping.get_player_for_device(device_id)
+        player_id = device_mapping.get_physical_player_for_device(device_id)
         locale = getattr(handler_input.request_envelope.request, "locale", "")
         data.bind_request(player_id, locale)
 

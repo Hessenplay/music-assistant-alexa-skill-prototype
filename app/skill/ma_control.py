@@ -140,3 +140,30 @@ def send_player_command(player_id, command):
     except Exception as e:
         logger.warning("MA control failed: %s", type(e).__name__)
         return False
+
+
+async def _physical_alexa_catalog(server_url, token):
+    async with aiohttp.ClientSession() as session:
+        async with MusicAssistantClient(server_url, session, token=token) as client:
+            providers = {p.instance_id for p in client.providers if p.domain == "alexa"}
+            return {
+                p.player_id: p.name for p in client.players.players
+                if p.provider in providers and str(p.type) not in {"group", "protocol"}
+                and not p.player_id.startswith("ugp_")
+            }
+
+
+def physical_alexa_catalog():
+    """Fetch exact physical Alexa IDs. None signals unavailable, not an empty catalog."""
+    server_url = get_env_secret("MA_API_URL")
+    if not server_url:
+        return None
+    try:
+        async def bounded():
+            return await asyncio.wait_for(
+                _physical_alexa_catalog(server_url, get_env_secret("MA_API_TOKEN")),
+                timeout=_COMMAND_TIMEOUT)
+        return asyncio.run(bounded())
+    except Exception as exc:
+        logger.warning("Alexa player catalog unavailable: %s", type(exc).__name__)
+        return None

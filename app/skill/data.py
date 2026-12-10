@@ -82,7 +82,7 @@ def missing_stream_message():
 
 def get_latest(*args, **kwargs):
     scope = _scope.get()
-    snapshot = store.select_ma(scope["player_id"]) if scope is not None else store.latest_ma()
+    snapshot = (store.select_ma(scope["player_id"]) if scope["player_id"] else None) if scope is not None else store.latest_ma()
     if scope is not None:
         _scope.set({**scope, "info": _format(snapshot)})
     return {"changed": bool(snapshot)}

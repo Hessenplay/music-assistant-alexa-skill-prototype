@@ -73,3 +73,24 @@ def set_player_for_device(device_id, player_id):
         else:
             mapping.pop(device_id, None)
         return save_mapping(mapping)
+
+
+def get_physical_player_for_device(device_id):
+    """Legacy fixed UGP targets require re-pairing, not a guessed member."""
+    player_id = get_player_for_device(device_id)
+    return player_id if player_id and not player_id.startswith("ugp_") else None
+
+
+def bind_physical_player(device_id, player_id):
+    """Atomic one-to-one binding; allow replacement of legacy group mappings."""
+    if not isinstance(device_id, str) or not device_id or len(device_id) > 1024:
+        return False
+    if (not isinstance(player_id, str) or not player_id or len(player_id) > 256
+            or player_id.startswith("ugp_")):
+        return False
+    with _lock:
+        mapping = load_mapping()
+        if any(other != device_id and target == player_id for other, target in mapping.items()):
+            return False
+        mapping[device_id] = player_id
+        return save_mapping(mapping)

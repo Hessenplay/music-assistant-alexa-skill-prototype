@@ -3,7 +3,8 @@ from markupsafe import escape
 from pathlib import Path
 from datetime import datetime
 
-from skill import device_mapping
+from skill import device_mapping, ma_control
+from pairing_challenges import challenges
 from ha_ingress import browser_path
 
 devices_bp = Blueprint('devices_bp', __name__)
@@ -64,6 +65,12 @@ def _format_ts(ts):
 def devices_page():
     mapping = device_mapping.load_mapping()
     seen = _seen_devices()
+    catalog = ma_control.physical_alexa_catalog()
+    options = ''.join(f'<option value="{escape(pid)}">{escape(name)} ({escape(pid)})</option>'
+                      for pid, name in sorted((catalog or {}).items(), key=lambda item: item[1].casefold()))
+    pairing = (f'''<form method="POST" action="devices/pair"><label>Spoken pairing code: <input name="code" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" required></label>
+    <label>Physical player: <select name="player_id" required><option value="">Select Echo</option>{options}</select></label>
+    <button type="submit">Pair device</button></form>''' if catalog else '<p>MA Alexa player catalog unavailable or empty.</p>')
 
     all_device_ids = sorted(set(mapping.keys()) | set(seen.keys()),
                              key=lambda d: -(seen.get(d, {}).get('last_seen') or 0))
@@ -91,6 +98,8 @@ def devices_page():
 
     body = f"""
     <p><a href="status">Back to status</a></p>
+    <h2>One-time pairing</h2><p>Open the skill on the physical Echo. Enter its spoken code within five minutes and select the correct physical player. A code is single-use.</p>
+    {pairing}
     <p class="muted">Alexa does not expose a friendly device name to Custom Skills, only an opaque per-device id.
     Trigger any voice command (e.g. "next") from each Echo you want to control MA from, reload this page,
     then pair each device id with its physical Alexa player_id (the ID shown in MA, e.g. "Studio").
@@ -118,6 +127,28 @@ def devices_page():
 def devices_save():
     device_id = (request.form.get('device_id') or '').strip()
     player_id = (request.form.get('player_id') or '').strip()
-    if device_id:
-        device_mapping.set_player_for_device(device_id, player_id or None)
+    if not device_id:
+        return Response('Missing device ID', status=400)
+    if player_id:
+        catalog = ma_control.physical_alexa_catalog()
+        if catalog is None:
+            return Response('Player catalog unavailable', status=503)
+        if player_id not in catalog or not device_mapping.bind_physical_player(device_id, player_id):
+            return Response('Invalid or already paired physical player', status=409)
+    elif not device_mapping.set_player_for_device(device_id, None):
+        return Response('Mapping could not be removed', status=500)
+    return redirect(browser_path(request.headers.get('X-Ingress-Path'), '/devices'))
+
+
+@devices_bp.route('/devices/pair', methods=['POST'])
+def devices_pair():
+    code = (request.form.get('code') or '').strip()
+    player_id = (request.form.get('player_id') or '').strip()
+    catalog = ma_control.physical_alexa_catalog()
+    if catalog is None:
+        return Response('Player catalog unavailable', status=503)
+    if player_id not in catalog:
+        return Response('Invalid physical player', status=400)
+    if not challenges.redeem(code, player_id, device_mapping.bind_physical_player):
+        return Response('Invalid/expired pairing code or player already paired', status=409)
     return redirect(browser_path(request.headers.get('X-Ingress-Path'), '/devices'))
