@@ -81,7 +81,7 @@ def devices_page():
                 <form method="POST" class="mapping-form">
                     <input type="hidden" name="device_id" value="{escape(device_id)}">
                     <input type="text" name="player_id" value="{escape(current_player)}"
-                           placeholder="MA player_id (e.g. Studio)">
+                           placeholder="Physical Alexa player_id (e.g. Studio)">
                     <button type="submit">Save</button>
                 </form>
             </td>
@@ -93,8 +93,9 @@ def devices_page():
     <p><a href="status">Back to status</a></p>
     <p class="muted">Alexa does not expose a friendly device name to Custom Skills, only an opaque per-device id.
     Trigger any voice command (e.g. "next") from each Echo you want to control MA from, reload this page,
-    then pair each device id with its Music Assistant player_id (the name shown in MA, e.g. "Studio").
-    Only Next/Previous are currently routed to MA.</p>
+    then pair each device id with its physical Alexa player_id (the ID shown in MA, e.g. "Studio").
+    Do not map to a fixed universal group: MA resolves the active group from its member when processing commands.
+    Existing manual mappings remain editable; unpaired devices are not silently assigned.</p>
     <table>
         <thead><tr><th>Device id (last 12 chars)</th><th>Last seen</th><th>Last request</th><th>MA player_id</th></tr></thead>
         <tbody>

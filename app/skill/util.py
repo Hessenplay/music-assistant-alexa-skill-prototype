@@ -4,7 +4,6 @@ import datetime
 import os
 import re
 import logging
-import threading
 import urllib.parse
 import requests
 from pathlib import Path
@@ -12,6 +11,7 @@ from stream_security import sign as sign_bridge_stream
 from stream_probe import probe_stream
 from bridge_registration import get_stream_origin, authorized_audio_url, stream_secret
 from shared_store import store
+from playback_ledger import ledger
 from env_secrets import get_env_secret
 from typing import Dict, Optional
 from ask_sdk_model import Request, Response
@@ -31,30 +31,8 @@ def apl_enabled():
     return os.environ.get('ENABLE_APL', 'false').lower() in ('true', '1', 'yes')
 
 
-# Last known playback-stopped position per device, so Resume can continue
-# from where it left off instead of always restarting at 0. MA's players/cmd/play
-# (used for AMAZON.ResumeIntent) doesn't push a fresh stream URL, so on resume
-# we're replaying the same stream - the offset only makes sense for that same URL.
-_last_stopped = {}
-_last_stopped_lock = threading.Lock()
-
-
-def record_stopped_position(device_id, url, offset_ms):
-    if not device_id or not url:
-        return
-    with _last_stopped_lock:
-        _last_stopped[device_id] = {"url": url, "offset": offset_ms or 0}
-
-
 def get_resume_offset(device_id, url):
-    """Return the offset (ms) to resume at for this device+url, or 0 if unknown/stale."""
-    if not device_id:
-        return 0
-    with _last_stopped_lock:
-        entry = _last_stopped.get(device_id)
-    if entry and entry.get("url") == url:
-        return entry.get("offset", 0)
-    return 0
+    return ledger.resume_offset(device_id, url)
 
 
 def get_ma_hostname(raise_on_http_scheme=True):
@@ -136,7 +114,7 @@ def push_alexa_metadata(url):
     })
 
 
-def play(url, offset, text, response_builder, supports_apl=False, announce_errors=True):
+def play(url, offset, text, response_builder, supports_apl=False, announce_errors=True, device_id=None):
     if supports_apl and apl_enabled():
         add_apl(response_builder)
     else:
@@ -183,12 +161,14 @@ def play(url, offset, text, response_builder, supports_apl=False, announce_error
                     response_builder.speak(message).set_should_end_session(True)
                 return response_builder.response
 
+        token = ledger.issue(device_id, url, offset=offset)
+        logging.info("Playback directive trace=%s requested_ms=%s", token[:12], offset)
         response_builder.add_directive(
             PlayDirective(
                 play_behavior=PlayBehavior.REPLACE_ALL,
                 audio_item=AudioItem(
                     stream=Stream(
-                        token=url,
+                        token=token,
                         url=url,
                         offset_in_milliseconds=offset,
                         expected_previous_token=None

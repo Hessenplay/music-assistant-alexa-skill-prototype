@@ -12,6 +12,7 @@ from ask_sdk_core.handler_input import HandlerInput
 from ask_sdk_model import Response
 
 from . import data, util, device_mapping, ma_control
+from playback_ledger import ledger
 
 
 def _speech(handler_input, german, english):
@@ -198,7 +199,8 @@ class LaunchRequestOrPlayAudioHandler(AbstractRequestHandler):
             offset=0,
             text=data.WELCOME_MSG,
             response_builder=handler_input.response_builder,
-            supports_apl=_supports_apl(handler_input)
+            supports_apl=_supports_apl(handler_input),
+            device_id=_device_id_from(handler_input)
         )
 
 
@@ -259,7 +261,7 @@ def _sync_to_ma_unless_echo(handler_input, command):
     device_id = _device_id_from(handler_input)
 
     if ma_control.is_echo_of_ma_command(device_id, command):
-        logger.info("Suppressing MA %s: echo of our own MA-triggered command for device_id=%s", command, device_id)
+        logger.info("Suppressing MA %s: echo of our own MA-triggered command", command)
         return
 
     player_id = device_mapping.get_player_for_device(device_id)
@@ -294,7 +296,7 @@ class NextOrPreviousIntentHandler(AbstractRequestHandler):
         device_id = _device_id_from(handler_input)
         player_id = device_mapping.get_player_for_device(device_id)
         if not player_id:
-            logger.warning("No MA player mapped for device_id=%s", device_id)
+            logger.warning("No MA player mapped for requesting device")
             handler_input.response_builder.speak(
                 _(data.DEVICE_NOT_MAPPED_MSG)).set_should_end_session(True)
             return handler_input.response_builder.response
@@ -373,7 +375,8 @@ class ResumeIntentHandler(AbstractRequestHandler):
             offset=offset,
             text=data.WELCOME_MSG,
             response_builder=handler_input.response_builder,
-            supports_apl=_supports_apl(handler_input)
+            supports_apl=_supports_apl(handler_input),
+            device_id=_device_id_from(handler_input)
         )
 
 
@@ -395,7 +398,7 @@ class StartOverIntentHandler(AbstractRequestHandler):
         device_id = _device_id_from(handler_input)
         player_id = device_mapping.get_player_for_device(device_id)
         if not player_id:
-            logger.warning("No MA player mapped for device_id=%s", device_id)
+            logger.warning("No MA player mapped for requesting device")
             handler_input.response_builder.speak(
                 _(data.DEVICE_NOT_MAPPED_MSG)).set_should_end_session(True)
             return handler_input.response_builder.response
@@ -431,6 +434,17 @@ class LoopOrShuffleIntentHandler(AbstractRequestHandler):
 # ########## AUDIOPLAYER INTERFACE HANDLERS #########################
 # This section contains handlers related to Audioplayer interface
 
+def _record_playback_event(handler_input, state):
+    request = handler_input.request_envelope.request
+    diagnostic = ledger.event(
+        _device_id_from(handler_input), getattr(request, "token", None),
+        state, getattr(request, "offset_in_milliseconds", None))
+    if diagnostic:
+        logger.info("Playback timing: %s", diagnostic)
+    else:
+        logger.debug("Ignoring unmatched/stale playback callback: %s", state)
+
+
 class PlaybackStartedHandler(AbstractRequestHandler):
     """AudioPlayer.PlaybackStarted Directive received.
 
@@ -445,6 +459,7 @@ class PlaybackStartedHandler(AbstractRequestHandler):
         # type: (HandlerInput) -> Response
         logger.info("In PlaybackStartedHandler")
         logger.info("Playback started")
+        _record_playback_event(handler_input, "started")
         return handler_input.response_builder.response
 
 class PlaybackFinishedHandler(AbstractRequestHandler):
@@ -461,6 +476,7 @@ class PlaybackFinishedHandler(AbstractRequestHandler):
         # type: (HandlerInput) -> Response
         logger.info("In PlaybackFinishedHandler")
         logger.info("Playback finished")
+        _record_playback_event(handler_input, "finished")
         return handler_input.response_builder.response
 
 
@@ -478,14 +494,7 @@ class PlaybackStoppedHandler(AbstractRequestHandler):
         # type: (HandlerInput) -> Response
         logger.info("In PlaybackStoppedHandler")
         logger.info("Playback stopped")
-        try:
-            request = handler_input.request_envelope.request
-            util.record_stopped_position(
-                _device_id_from(handler_input),
-                getattr(request, 'token', None),
-                getattr(request, 'offset_in_milliseconds', None))
-        except Exception:
-            logger.exception("Failed to record stopped playback position")
+        _record_playback_event(handler_input, "stopped")
         return handler_input.response_builder.response
 
 
@@ -496,6 +505,7 @@ class PlaybackNearlyFinishedHandler(AbstractRequestHandler):
 
     def handle(self, handler_input):
         logger.info("Playback nearly finished; queue advancement delegated to Music Assistant")
+        _record_playback_event(handler_input, "nearly_finished")
         return handler_input.response_builder.response
 
 
@@ -508,6 +518,7 @@ class PlaybackFailedHandler(AbstractRequestHandler):
         request = handler_input.request_envelope.request
         error_type = getattr(getattr(request, "error", None), "type", None)
         logger.warning("Playback failed: %s; automatic replay disabled", error_type)
+        _record_playback_event(handler_input, "failed")
         return handler_input.response_builder.response
 
 
@@ -624,7 +635,8 @@ class PlayCommandHandler(AbstractRequestHandler):
             offset=0,
             text=None,
             response_builder=handler_input.response_builder,
-            supports_apl=_supports_apl(handler_input)
+            supports_apl=_supports_apl(handler_input),
+            device_id=_device_id_from(handler_input)
         )
 
 
@@ -654,7 +666,7 @@ class NextOrPreviousCommandHandler(AbstractRequestHandler):
         if player_id:
             ma_control.send_player_command(player_id, command)
         else:
-            logger.warning("No MA player mapped for device_id=%s (hardware command)", device_id)
+            logger.warning("No MA player mapped for hardware command")
 
         return handler_input.response_builder.response
 
