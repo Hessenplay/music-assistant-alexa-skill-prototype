@@ -4,9 +4,11 @@ on:
     branches:
       - feature/ma-play-command-patch
       - 'feature/ma-playback-integrity*'
+      - planning/voice-multiroom-releases
   pull_request:
     branches:
       - feature/ma-playback-integrity-p2
+      - planning/voice-multiroom-releases
   workflow_dispatch:
 permissions:
   contents: read
