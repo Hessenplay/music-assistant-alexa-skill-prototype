@@ -14,6 +14,7 @@ from env_secrets import get_env_secret
 from voice_selection import Candidate, MEDIA_TYPES, normalize
 from transport_guard import active_scope
 from voice_qualifiers import exact_target
+from voice_playback_claims import claims
 
 logger = logging.getLogger(__name__)
 SEARCH_TIMEOUT = 4
@@ -211,12 +212,19 @@ def play_selected(physical_player, target, members, candidate):
     server = get_env_secret("MA_API_URL")
     if not server:
         return "unavailable"
+    lease = claims.claim(target, members)
+    if lease is None:
+        return "busy"
     dispatch = [False]
+    outcome = "unavailable"
     try:
         async def bounded():
             return await asyncio.wait_for(_run_play(server, get_env_secret("MA_API_TOKEN"),
                 physical_player, target, members, candidate, dispatch), timeout=4)
-        return asyncio.run(bounded())
+        outcome = asyncio.run(bounded())
     except Exception as exc:
-        logger.warning("Voice playback outcome uncertain: %s", type(exc).__name__)
-        return "uncertain" if dispatch[0] else ("timeout" if isinstance(exc, TimeoutError) else "unavailable")
+        logger.warning("Voice playback error: %s", type(exc).__name__)
+        outcome = "uncertain" if dispatch[0] else ("timeout" if isinstance(exc, TimeoutError) else "unavailable")
+    finally:
+        claims.finish(lease, uncertain=outcome == "uncertain")
+    return outcome
