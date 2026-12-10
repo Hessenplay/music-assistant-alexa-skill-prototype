@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/056-deterministic-voice-search
+      - feature/ma-strict-provider-binding
   workflow_dispatch:
 permissions:
   contents: read
