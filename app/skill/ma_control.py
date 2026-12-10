@@ -151,11 +151,19 @@ def send_player_command(player_id, command):
 async def _physical_alexa_catalog(server_url, token):
     async with aiohttp.ClientSession() as session:
         async with MusicAssistantClient(server_url, session, token=token) as client:
-            providers = {p.instance_id for p in client.providers if p.domain == "alexa"}
+            # connect() authenticates, but only start_listening() populates
+            # client.providers and client.players.players. Use explicit RPCs.
+            providers = await client.send_command("providers")
+            players = await client.send_command("players/all")
+            if not isinstance(providers, list) or not isinstance(players, list):
+                raise ValueError("Invalid live player catalog")
+            ids = {p["instance_id"] for p in providers if p.get("domain") == "alexa"}
             return {
-                p.player_id: p.name for p in client.players.players
-                if p.provider in providers and str(p.type) not in {"group", "protocol"}
-                and not p.player_id.startswith("ugp_")
+                p["player_id"]: p["name"] for p in players
+                if p.get("provider") in ids and p.get("type") == "player"
+                and p.get("enabled", True) and p.get("available", True)
+                and isinstance(p.get("player_id"), str) and isinstance(p.get("name"), str)
+                and not p["player_id"].startswith("ugp_")
             }
 
 
