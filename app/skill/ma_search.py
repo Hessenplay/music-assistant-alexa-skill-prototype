@@ -172,13 +172,15 @@ def search_media(physical_player, query, media_type=None, provider=None, creator
             return await asyncio.wait_for(_run(server, get_env_secret("MA_API_TOKEN"),
                 physical_player, query, media_type, provider, creator, room, allowed, podcast), timeout=SEARCH_TIMEOUT)
         return asyncio.run(bounded())
+    except TimeoutError:
+        return SearchResponse("timeout")
     except Exception as exc:
         # Never log spoken queries, tokens or provider response bodies.
         logger.warning("Voice search unavailable: %s", type(exc).__name__)
         return SearchResponse("unavailable")
 
 
-async def _play_selected(client, physical_player, target, members, candidate):
+async def _play_selected(client, physical_player, target, members, candidate, dispatch=None):
     """Revalidate the original topology immediately before dispatch.
 
     Never substitute a different URI or queue, or retry uncertain mutations.
@@ -192,6 +194,8 @@ async def _play_selected(client, physical_player, target, members, candidate):
     queue = await client.player_queues.get_active_queue(physical_player)
     if queue is None or queue.queue_id != target:
         return "target_changed"
+    if dispatch is not None:
+        dispatch[0] = True
     await client.player_queues.play_media(target, candidate.uri, option=QueueOption.REPLACE,
                                           radio_mode=False)
     return "accepted"
@@ -207,11 +211,12 @@ def play_selected(physical_player, target, members, candidate):
     server = get_env_secret("MA_API_URL")
     if not server:
         return "unavailable"
+    dispatch = [False]
     try:
         async def bounded():
             return await asyncio.wait_for(_run_play(server, get_env_secret("MA_API_TOKEN"),
-                physical_player, target, members, candidate), timeout=4)
+                physical_player, target, members, candidate, dispatch), timeout=4)
         return asyncio.run(bounded())
     except Exception as exc:
         logger.warning("Voice playback outcome uncertain: %s", type(exc).__name__)
-        return "uncertain"
+        return "uncertain" if dispatch[0] else ("timeout" if isinstance(exc, TimeoutError) else "unavailable")
