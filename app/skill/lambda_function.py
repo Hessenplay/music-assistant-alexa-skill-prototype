@@ -15,6 +15,7 @@ from . import data, util, device_mapping, ma_control
 from playback_ledger import ledger
 from transport_guard import request_claims
 from pairing_challenges import challenges
+from .voice_handlers import VoiceSearchHandler, cancel_dialogue
 
 
 def _speech(handler_input, german, english):
@@ -171,6 +172,8 @@ class SkillEventHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("In SkillEventHandler")
+        if is_request_type("SessionEndedRequest")(handler_input):
+            cancel_dialogue(handler_input)
         return handler_input.response_builder.response
 
 
@@ -328,6 +331,8 @@ class CancelOrStopIntentHandler(AbstractRequestHandler):
     def handle(self, handler_input):
         # type: (HandlerInput) -> Response
         logger.info("In CancelOrStopIntentHandler")
+        if cancel_dialogue(handler_input) and is_intent_name("AMAZON.CancelIntent")(handler_input):
+            return handler_input.response_builder.speak(_speech(handler_input, "Auswahl abgebrochen.", "Selection cancelled.")).set_should_end_session(True).response
         _ = handler_input.attributes_manager.request_attributes["_"]
         outcome = _sync_to_ma_unless_echo(handler_input, "stop")
         if outcome == "duplicate":
@@ -806,6 +811,7 @@ class ResponseLogger(AbstractResponseInterceptor):
 # Request Handlers
 sb.add_request_handler(CheckAudioInterfaceHandler())
 sb.add_request_handler(SkillEventHandler())
+sb.add_request_handler(VoiceSearchHandler())
 sb.add_request_handler(LaunchRequestOrPlayAudioHandler())
 sb.add_request_handler(PlayCommandHandler())
 sb.add_request_handler(HelpIntentHandler())
