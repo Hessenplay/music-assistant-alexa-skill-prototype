@@ -1,0 +1,117 @@
+"""Read-only search adapter for the pinned MA client (1.5.1).
+
+Global search is a bounded provider result, not proof of exhaustive catalog
+coverage. Explicit provider filters must not fall back to another provider.
+"""
+import asyncio
+import logging
+from dataclasses import dataclass
+
+import aiohttp
+from music_assistant_client import MusicAssistantClient
+from music_assistant_models.enums import MediaType
+from env_secrets import get_env_secret
+from voice_selection import Candidate, MEDIA_TYPES, normalize
+from transport_guard import active_scope
+
+logger = logging.getLogger(__name__)
+SEARCH_TIMEOUT = 4
+SEARCH_LIMIT = 25
+FIELDS = {
+    "track": "tracks", "album": "albums", "artist": "artists",
+    "playlist": "playlists", "radio": "radio", "podcast": "podcasts",
+    "podcast_episode": "podcast_episodes",
+}
+
+
+@dataclass(frozen=True)
+class SearchResponse:
+    status: str
+    candidates: tuple[Candidate, ...] = ()
+    target: str | None = None
+
+
+def _provider_names(client):
+    return {p.instance_id: p.domain for p in client.providers}
+
+
+def _creator(item):
+    artists = getattr(item, "artists", None)
+    if artists:
+        return ", ".join(a.name for a in artists if getattr(a, "name", None))
+    for key in ("publisher", "owner", "author"):
+        value = getattr(item, key, None)
+        if isinstance(value, str) and value:
+            return value
+    podcast = getattr(item, "podcast", None)
+    return getattr(podcast, "name", "") or ""
+
+
+def _candidate(item, media_type, providers, explicit_provider):
+    uri = getattr(item, "uri", None)
+    title = getattr(item, "name", None)
+    provider_id = getattr(item, "provider", "")
+    domain = providers.get(provider_id, provider_id)
+    if not isinstance(uri, str) or not uri or not isinstance(title, str) or not title:
+        return None
+    if not getattr(item, "available", True):
+        return None
+    # Library objects can resolve to multiple streaming providers. Do not
+    # treat a library URI as proof that an explicitly requested provider plays.
+    if explicit_provider and (not domain or normalize(domain) != normalize(explicit_provider)):
+        return None
+    return Candidate(uri, media_type, title, _creator(item), domain or "")
+
+
+async def _search(client, physical_player, query, media_type=None, provider=None):
+    if not physical_player or not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
+        return SearchResponse("invalid")
+    if media_type is not None and media_type not in MEDIA_TYPES:
+        return SearchResponse("invalid")
+    fields = {k: v for k, v in FIELDS.items() if not media_type or k == media_type}
+    types = []
+    for key in fields:
+        try:
+            types.append(MediaType(key))
+        except ValueError:
+            return SearchResponse("unsupported")
+    scope = active_scope(physical_player, await client.send_command("players/all"))
+    if scope is None:
+        return SearchResponse("target_unavailable")
+    owner, _ = scope
+    result = await client.music.search(query.strip(), media_types=types, limit=SEARCH_LIMIT)
+    providers = _provider_names(client)
+    candidates = []
+    truncated = False
+    for kind, field in fields.items():
+        items = getattr(result, field, None)
+        if items is None:
+            return SearchResponse("unsupported")
+        if len(items) >= SEARCH_LIMIT:
+            truncated = True
+        for item in items:
+            c = _candidate(item, kind, providers, provider)
+            if c is not None:
+                candidates.append(c)
+    return SearchResponse("refine" if truncated else "ok", tuple(candidates), owner)
+
+
+async def _run(server_url, token, *args):
+    async with aiohttp.ClientSession() as session:
+        async with MusicAssistantClient(server_url, session, token=token) as client:
+            return await _search(client, *args)
+
+
+def search_media(physical_player, query, media_type=None, provider=None):
+    server = get_env_secret("MA_API_URL")
+    if not server:
+        return SearchResponse("unavailable")
+    try:
+        async def bounded():
+            return await asyncio.wait_for(_run(server, get_env_secret("MA_API_TOKEN"),
+                physical_player, query, media_type, provider), timeout=SEARCH_TIMEOUT)
+        return asyncio.run(bounded())
+    except Exception as exc:
+        # Never log spoken queries, tokens or provider response bodies.
+        logger.warning("Voice search unavailable: %s", type(exc).__name__)
+        return SearchResponse("unavailable")
