@@ -72,7 +72,6 @@
             }
           ],
           "samples": [
-            "find song {query}",
             "play song {query}"
           ]
         },
@@ -85,7 +84,6 @@
             }
           ],
           "samples": [
-            "find album {query}",
             "play album {query}"
           ]
         },
@@ -98,7 +96,6 @@
             }
           ],
           "samples": [
-            "find artist {query}",
             "play artist {query}"
           ]
         },
@@ -111,7 +108,6 @@
             }
           ],
           "samples": [
-            "find playlist {query}",
             "play playlist {query}"
           ]
         },
@@ -124,7 +120,6 @@
             }
           ],
           "samples": [
-            "find radio station {query}",
             "play radio station {query}"
           ]
         },
@@ -137,7 +132,6 @@
             }
           ],
           "samples": [
-            "find podcast {query}",
             "play podcast {query}"
           ]
         },
