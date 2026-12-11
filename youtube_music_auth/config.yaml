@@ -1,6 +1,6 @@
 name: "YouTube Music Auth Manager (Pilot)"
 description: "Isolated browser for user-authorized Music Assistant authentication"
-version: "0.1.0"
+version: "0.1.1"
 slug: "youtube_music_auth"
 url: "https://github.com/Hessenplay/music-assistant-alexa-skill-prototype"
 arch:
@@ -15,11 +15,14 @@ panel_icon: "mdi:youtube"
 panel_title: "YouTube Music Login"
 panel_admin: true
 # No published ports, shared directories, host privileges or HA API token.
-legacy: true
+backup_exclude:
+  - profile
+  - profile/**
+  - options.json
 options:
-  WEB_AUTHENTICATION_PASSWORD: ""
+  WEB_AUTHENTICATION_PASSWORD: null
 schema:
-  WEB_AUTHENTICATION_PASSWORD: str
+  WEB_AUTHENTICATION_PASSWORD: "password(16,)"
 environment:
   KEEP_APP_RUNNING: "1"
   FF_OPEN_URL: "https://music.youtube.com/"
