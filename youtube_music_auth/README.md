@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.1.0
+# YouTube Music Auth Manager – pilot 0.1.1
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
 
@@ -8,7 +8,7 @@ Pilot only. Do not install on a production system until the image build, protect
 
 ## Setup after approval
 
-1. Configure a unique browser access password of at least 16 characters under the app options. Use the protected HA HTTPS UI only.
+1. Configure a unique browser access password of at least 16 characters under the app options, either directly in the masked password field or using the Home Assistant secret reference `!secret ytmusic_browser_password`. Use the protected HA HTTPS UI only.
 2. Start the app and open its admin-only ingress panel. The separate browser login username is `ytmusic`. The app publishes no host ports, and native VNC access is disabled.
 3. Sign into the genuine YouTube Music website yourself, completing Google MFA if required. A dedicated Premium family account is preferable. Do not enable Firefox Sync or save your Google password.
 4. After the extension has been reviewed, install its signed release from Mozilla: https://addons.mozilla.org/firefox/addon/b246d3f55b284de591d0/
@@ -17,10 +17,14 @@ Pilot only. Do not install on a production system until the image build, protect
 
 The upstream extension advertises at-most-hourly updates, avoidance of updates during YouTube playback and retry after authentication failure. These claims require pilot validation. The app preserves its browser profile in /data/profile. Google can still revoke sessions and require manual reauthentication.
 
+## Native HA secret handling
+
+Home Assistant Supervisor resolves secret references before writing `/data/options.json`. The entrypoint validates the resolved password before starting the browser and passes it only into the local process environment, not into the image or Docker configuration. The app does not mount or read Home Assistant's global secrets file. The browser profile remains private runtime state, not a YAML secret. Home Assistant's secrets.yaml is not an encrypted vault. The app requests backup exclusion for the profile and options file; this does not exclude Supervisor metadata or HA configuration backups. Validate backup contents with synthetic data before production use and protect backups with encryption. After restore, plan for a fresh sign-in.
+
 ## Security / release gates
 
 - Validate that ingress is admin-only and protected by HTTPS; the browser backend is HTTP inside the HA network and has separate web authentication. Never publish port 5800, enable native VNC or make the browser available to unauthenticated users.
-- Verify that missing/short browser passwords prevent startup, and direct internal unauthenticated requests cannot access the GUI or WebSocket.
+- Verify that missing/short/unresolved browser passwords prevent startup, and direct internal unauthenticated requests cannot access the GUI or WebSocket.
 - Review upstream extension source and the actual signed package before installation. It has access to sensitive account session information; do not install merely on the basis of its description.
 - Verify the official Music Assistant provider connection and actual supported API in the installed server version.
 - Treat the whole browser profile as secret. Do not include it in Git, diagnostics, support bundles or unencrypted backups; review HA backup exclusions before use.
