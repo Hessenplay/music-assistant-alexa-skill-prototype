@@ -1,0 +1,45 @@
+name: YouTube Music Auth Pilot
+
+on:
+  pull_request:
+    paths:
+      - 'youtube_music_auth/**'
+      - '.github/workflows/ytmusic-auth-pilot.yml'
+  push:
+    branches:
+      - feature/youtube-music-auth-manager
+    paths:
+      - 'youtube_music_auth/**'
+      - '.github/workflows/ytmusic-auth-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Offline startup validation
+        run: |
+          command -v jq
+          sh -n youtube_music_auth/rootfs/usr/local/bin/ytmusic-entrypoint
+          sh -n youtube_music_auth/rootfs/etc/cont-init.d/89-ytmusic-profile.sh
+          python3 -m unittest discover -s youtube_music_auth/tests -v
+      - name: Build isolated pilot image
+        run: docker build --tag ytmusic-auth-pilot:ci youtube_music_auth
+      - name: Reject startup without valid configuration
+        run: |
+          if docker run --rm --network none ytmusic-auth-pilot:ci; then
+            echo "Unexpected successful startup without app options"
+            exit 1
+          fi
+      - name: Check synthetic resolved app option
+        run: |
+          mkdir -p "$RUNNER_TEMP/ytmusic-test-data"
+          printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-ci-password-only"}' > "$RUNNER_TEMP/ytmusic-test-data/options.json"
+          docker run --rm --network none -v "$RUNNER_TEMP/ytmusic-test-data:/data:ro" ytmusic-auth-pilot:ci /bin/sh -c 'test "${#WEB_AUTHENTICATION_PASSWORD}" -ge 16'
