@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Synthetic data only. No account login, external site access or production services.
+set -euo pipefail
+image=ytmusic-auth-pilot:ci
+network=ytmusic-pilot-ci
+app=ytmusic-pilot
+data=$(mktemp -d)
+cleanup() {
+  docker rm -f "$app" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  sudo rm -rf "$data"
+}
+trap cleanup EXIT
+printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-pilot-test-only"}' > "$data/options.json"
+chmod 600 "$data/options.json"
+docker pull curlimages/curl:8.12.1
+docker network create --internal --subnet 172.30.32.0/24 "$network"
+start() {
+  docker run -d --name "$app" --network "$network" --ip 172.30.32.4 \
+    -e FF_OPEN_URL=about:blank -v "$data:/data" "$image"
+}
+request() {
+  local source="$1" port="$2"
+  docker run --rm --network "$network" --ip "$source" curlimages/curl:8.12.1 \
+    --connect-timeout 2 --max-time 5 -s -o /dev/null -w '%{http_code}' \
+    "http://172.30.32.4:$port/"
+}
+start
+ready=0
+for i in $(seq 1 30); do
+  code=$(request 172.30.32.2 5800 || true)
+  case "$code" in 200|302|303|401) ready=1; break;; esac
+  sleep 2
+done
+if [ "$ready" != 1 ]; then
+  docker logs "$app"
+  exit 1
+fi
+test "$(request 172.30.32.3 5800)" = 403
+for port in 5801 5900; do
+  code=$(request 172.30.32.3 "$port" || true)
+  test "$code" = 000
+done
+docker exec "$app" sh -ec 'test "$(readlink /config/profile)" = /data/profile; test "$(stat -c %a /data/profile)" = 700; touch /data/profile/ci-marker'
+docker rm -f "$app"
+start
+ready=0
+for i in $(seq 1 30); do
+  code=$(request 172.30.32.2 5800 || true)
+  case "$code" in 200|302|303|401) ready=1; break;; esac
+  sleep 2
+done
+test "$ready" = 1
+docker exec "$app" test -f /config/profile/ci-marker
+echo "Ingress isolation, closed backend ports and synthetic profile persistence passed."
