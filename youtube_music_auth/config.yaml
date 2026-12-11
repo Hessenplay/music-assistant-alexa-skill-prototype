@@ -1,6 +1,6 @@
 name: "YouTube Music Auth Manager (Pilot)"
 description: "Isolated browser for user-authorized Music Assistant authentication"
-version: "0.1.2"
+version: "0.1.3"
 stage: experimental
 slug: "youtube_music_auth"
 url: "https://github.com/Hessenplay/music-assistant-alexa-skill-prototype"
