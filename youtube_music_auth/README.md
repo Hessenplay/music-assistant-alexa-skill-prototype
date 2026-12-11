@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.1.2
+# YouTube Music Auth Manager – pilot 0.1.3
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
 
@@ -49,3 +49,7 @@ YTA-02: build and ingress/profile smoke tests.
 YTA-03: authorized connection and automatic refresh pilot.
 YTA-04: reauthentication notifications and disconnect workflow.
 YTA-05: security and playback regression tests.
+
+## 0.1.3
+
+Fix nginx startup under the unprivileged service account by using writable runtime log paths; keep the ingress ACL and loopback backend unchanged.
