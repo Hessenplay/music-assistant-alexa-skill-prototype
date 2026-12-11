@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.1.1
+# YouTube Music Auth Manager – pilot 0.1.2
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
 
@@ -23,7 +23,7 @@ Home Assistant Supervisor resolves secret references before writing `/data/optio
 
 ## Security / release gates
 
-- Validate that ingress is admin-only and protected by HTTPS; the browser backend is HTTP inside the HA network and has separate web authentication. Never publish port 5800, enable native VNC or make the browser available to unauthenticated users.
+- Validate that ingress is admin-only and protected by HTTPS; the browser backend listens on loopback only (5801), and the dedicated ingress reverse proxy on 5800 accepts only the Supervisor IP 172.30.32.2. Separate browser web authentication remains enabled as defense in depth. Never publish port 5800, enable native VNC or make the browser available to unauthenticated users.
 - Verify that missing/short/unresolved browser passwords prevent startup, and direct internal unauthenticated requests cannot access the GUI or WebSocket.
 - Review upstream extension source and the actual signed package before installation. It has access to sensitive account session information; do not install merely on the basis of its description.
 - Verify the official Music Assistant provider connection and actual supported API in the installed server version.
@@ -37,6 +37,10 @@ Home Assistant Supervisor resolves secret references before writing `/data/optio
 - HA packaging reference: https://github.com/Mincka/ha-addons (Apache-2.0; this wrapper is an independent minimal configuration).
 - Existing Firefox extension: https://github.com/quadcom/ma-ytmusic-cookie (MIT per upstream; not bundled).
 - Music Assistant documentation: https://www.music-assistant.io/music-providers/youtube-music/
+
+## CI runtime isolation
+
+A synthetic-account-free container smoke test exercises the Supervisor-only proxy, rejects an unauthorized peer, checks closed external GUI/VNC ports and checks persistent profile state after container replacement. CI uses an isolated internal network. This does not substitute for testing actual HA ingress routing, access-control or backup contents.
 
 ## Remaining work
 
