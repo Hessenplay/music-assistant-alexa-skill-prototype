@@ -43,3 +43,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ytmusic-test-data"
           printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-ci-password-only"}' > "$RUNNER_TEMP/ytmusic-test-data/options.json"
           docker run --rm --network none -v "$RUNNER_TEMP/ytmusic-test-data:/data:ro" ytmusic-auth-pilot:ci /bin/sh -c 'test "${#WEB_AUTHENTICATION_PASSWORD}" -ge 16'
+
+      - name: Runtime ingress and persistence smoke test
+        run: bash youtube_music_auth/tests/container-smoke.sh
