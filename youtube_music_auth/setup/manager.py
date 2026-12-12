@@ -1,5 +1,8 @@
 """Managed, read-only health monitoring. No Google credentials or browser profile access."""
 from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+import copy
+import time
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -23,7 +26,7 @@ def configuration(path=Path("/data/options.json")):
         values = json.loads(path.read_text())
         if not isinstance(values, dict):
             return "", ""
-        return values.get("MA_STATUS_URL", ""), values.get("MA_STATUS_TOKEN", "")
+        return values.get("MA_STATUS_URL") or "", values.get("MA_STATUS_TOKEN") or ""
     except (OSError, ValueError):
         return "", ""
 
@@ -81,6 +84,20 @@ def provider_health(url, token):
         return {"state": "unreachable"}
 
 
+RECOVERY = {
+    "starting": "wait_for_initial_check",
+    "ma_unreachable": "check_ma_service",
+    "po_unreachable": "check_po_service",
+    "ma_authorization_required": "authorize_ma_status",
+    "ma_configuration_invalid": "correct_ma_configuration",
+    "provider_setup_required": "open_ma_provider_setup",
+    "provider_loaded": "verify_playback_in_ma",
+    "provider_degraded": "inspect_provider_in_ma",
+    "provider_status_unknown": "check_ma_api",
+    "check_failed": "inspect_service_health",
+}
+
+
 def summarize(servers, po, provider):
     # Provider availability is not proof of Google authentication or playback.
     if not servers and provider["state"] not in ("loaded", "degraded", "not_loaded"):
@@ -108,6 +125,9 @@ class HealthManager:
                          "provider": {"state": "unknown"}, "checked_at": None,
                          "authorization": "provider_cookie_required", "playback_verified": False}
         self.thread = None
+        self.events = deque(maxlen=32)
+        self.last_checked_monotonic = None
+        self.consecutive_checks = 0
 
     def check(self):
         try:
@@ -127,11 +147,26 @@ class HealthManager:
                       "provider": {"state": "unknown"}, "authorization": "provider_cookie_required",
                       "playback_verified": False, "checked_at": datetime.now(timezone.utc).isoformat()}
         with self.lock:
+            previous = self.snapshot["state"]
+            current = result["state"]
+            self.consecutive_checks = self.consecutive_checks + 1 if current == previous else 1
+            if previous != current:
+                self.events.append({"from": previous, "to": current, "at": result["checked_at"]})
+            result["next_action"] = RECOVERY.get(current, "inspect_service_health")
+            result["consecutive_checks"] = self.consecutive_checks
             self.snapshot = result
+            self.last_checked_monotonic = time.monotonic()
 
     def status(self):
         with self.lock:
-            return self.snapshot.copy()
+            result = copy.deepcopy(self.snapshot)
+            result["events"] = list(copy.deepcopy(self.events))
+            result["next_action"] = RECOVERY.get(result["state"], "inspect_service_health")
+            result["age_seconds"] = (None if self.last_checked_monotonic is None else
+                                     max(0, round(time.monotonic() - self.last_checked_monotonic)))
+            result["stale"] = (result["age_seconds"] is not None and
+                               result["age_seconds"] > self.interval * 3)
+            return result
 
     def run(self):
         while not self.stop_event.is_set():
