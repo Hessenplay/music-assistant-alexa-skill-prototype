@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import stat
 import sys
+import subprocess
+from managed_pairing_tls import ensure_tls
 
 KEYS = ("MA_MANAGED_PAIRING_ENABLED", "MA_MANAGED_PAIRING_INGRESS_ENABLED",
         "MA_MANAGED_DEVICE_ENABLED", "MA_MANAGED_DEVICE_BIND", "MA_MANAGED_DEVICE_PORT",
@@ -25,6 +27,7 @@ def configure(options, env, tls_dir=Path("/data/managed_pairing_tls")):
     address = ipaddress.ip_address(options.get("managed_pairing_bind", ""))
     if address.is_unspecified or address.is_multicast or address.is_loopback:
         raise ValueError("Explicit non-loopback unicast bind address required")
+    ensure_tls(tls_dir, str(address))
     st = tls_dir.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o077:
         raise ValueError("TLS directory must be private")
@@ -41,7 +44,7 @@ def main():
     if options.exists():
         try:
             env = configure(json.loads(options.read_text()), env)
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             env = {k:v for k,v in env.items() if k not in KEYS}
             print("Managed pairing configuration invalid; optional feature disabled", flush=True)
     # Standalone deployments without Supervisor options may set explicit env.
