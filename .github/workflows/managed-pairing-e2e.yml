@@ -21,6 +21,7 @@ jobs:
           python3 -m py_compile integration/pairing_e2e.py
           bash -n integration/pairing-e2e.sh
           bash -n integration/generate-device-tls.sh
+          bash -n integration/p3-startup-smoke.sh
           python3 -m py_compile music_assistant_alexa_patched/managed_pairing_options.py
           node --check music_assistant_alexa_patched/managed_pairing/admin.js
           node --check music_assistant_alexa_patched/managed_pairing/ingress.js
@@ -31,5 +32,7 @@ jobs:
         run: docker build -t ma-p3-candidate:ci music_assistant_alexa_patched
       - name: Build auth manager image
         run: docker build -t ytmusic-auth-pilot:ci youtube_music_auth
+      - name: Full p3.1 startup and local CA persistence
+        run: bash integration/p3-startup-smoke.sh
       - name: Isolated native TLS integration
         run: bash integration/pairing-e2e.sh
