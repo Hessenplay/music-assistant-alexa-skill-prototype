@@ -33,4 +33,23 @@ def make_routes(controller):
 
     store = GrantStore(Path(controller.mass.storage_path) / "managed_pairing")
     adapter = PairingHTTP(PairingRegistry(store=store), administrator, snapshot)
-    return adapter.routes()
+    routes = adapter.routes()
+    if os.environ.get("MA_MANAGED_PAIRING_INGRESS_ENABLED") == "1":
+        from .ingress_approval import IngressApproval
+        from music_assistant.controllers.webserver.helpers.auth_providers import get_ha_user_role
+
+        async def ingress_administrator(request):
+            if not is_request_from_ingress_proxy(request):
+                return False
+            ha_id = request.headers.get("X-Remote-User-ID")
+            if not ha_id or request.headers.get("Authorization"):
+                return False
+            user = await get_authenticated_user(request)
+            # MA roles may be cached; recheck current HA role for every operation.
+            return (user is not None and user.role == UserRole.ADMIN
+                    and user.enabled is True
+                    and await get_ha_user_role(controller.mass, ha_id) == UserRole.ADMIN)
+
+        routes.extend(IngressApproval(adapter, is_request_from_ingress_proxy,
+                                     ingress_administrator).routes())
+    return routes
