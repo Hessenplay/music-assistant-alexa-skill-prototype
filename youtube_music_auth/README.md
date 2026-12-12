@@ -1,6 +1,6 @@
-# YouTube Music Auth Manager – pilot 0.2.0-alpha.1
+# YouTube Music Auth Manager – pilot 0.2.0-alpha.2
 
-This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
+This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It uses an isolated Firefox session and a local setup dashboard. Browser extensions are not a required dependency.
 
 ## Status
 
@@ -11,8 +11,8 @@ Pilot only. Do not install on a production system until the image build, protect
 1. Configure a unique browser access password of at least 16 characters under the app options, either directly in the masked password field or using the Home Assistant secret reference `!secret ytmusic_browser_password`. Use the protected HA HTTPS UI only.
 2. Start the app and open its admin-only ingress panel. The separate browser login username is `ytmusic`. The app publishes no host ports, and native VNC access is disabled.
 3. Sign into the genuine YouTube Music website yourself, completing Google MFA if required. A dedicated Premium family account is preferable. Do not enable Firefox Sync or save your Google password.
-4. After the extension has been reviewed, install its signed release from Mozilla: https://addons.mozilla.org/firefox/addon/b246d3f55b284de591d0/
-5. Configure the extension to connect only to your Music Assistant instance, using its own documented login. Disable extension setting synchronization. Enable automatic updates explicitly after checking the destination.
+4. Check the discovered Music Assistant and PO Token Generator health on the local setup page.
+5. Use the official Music Assistant provider setup over your trusted HTTPS access. The current provider requires its own authorization input; no automatic Google session transfer is available through the supported setup flow.
 6. Verify playback from the YouTube Music provider. The existing PO Token Generator is independent of this app.
 
 The upstream extension advertises at-most-hourly updates, avoidance of updates during YouTube playback and retry after authentication failure. These claims require pilot validation. The app preserves its browser profile in /data/profile. Google can still revoke sessions and require manual reauthentication.
@@ -44,7 +44,7 @@ A synthetic-account-free container smoke test exercises the Supervisor-only prox
 
 ## Remaining work
 
-YTA-01: extension package/source review and MA API verification.
+YTA-01: MA 2.10.15 setup contract verified; direct authorization not supported. Extension removed from required dependencies.
 YTA-02: build and ingress/profile smoke tests.
 YTA-03: authorized connection and automatic refresh pilot.
 YTA-04: reauthentication notifications and disconnect workflow.
@@ -61,3 +61,9 @@ Rewrite upstream root-relative webauth redirects to the trusted Home Assistant i
 ## 0.2.0-alpha.1 — integrated setup
 
 The dedicated browser opens a local, read-only setup screen with automatic Music Assistant discovery. Only fixed standard service origins are probed via unauthenticated GET /info. No credentials, account/session data, provider configuration or server identifiers are returned. The HTTP setup service listens on loopback only; the existing authenticated Ingress and browser profile are unchanged. Firefox policies disable browser account sync, password saving and telemetry. This is a partial alpha, not yet seamless provider provisioning or automatic session renewal. The signed third-party extension was identified on Mozilla but its package could not be downloaded for review. Do not silently deploy it into an already authenticated browser. No extension is bundled in this alpha. Do not use any unofficial credential capture code.
+
+## 0.2.0-alpha.2 — no mandatory extension
+
+The exact upstream Music Assistant 2.10.15 setup flow requires username, cookie (SECURE_STRING), and po_token_server_url. Its supported setup flow has no OAuth or browser-session handoff. The provider tests PO availability with GET /ping; the local setup screen now checks the installed HA PO app at its fixed service address using the same read-only endpoint. This is a deployment-specific default, not universal discovery. No cookie interception or extraction is implemented. Full automatic authorization remains blocked on a supported authorization mechanism; do not claim unattended reauthentication.
+
+Source: https://github.com/music-assistant/server/blob/2.10.15/music_assistant/providers/ytmusic/setup_flow.py
