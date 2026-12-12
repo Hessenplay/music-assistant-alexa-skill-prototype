@@ -70,15 +70,17 @@ class IngressApproval:
         # forwarded identity or scheme headers on the normal listener.
         if not self.is_ingress(request):
             return response({"state": "forbidden"}, 403)
-        if (request.headers.get("Origin") != "https://" + request.host
-                or request.headers.get("Sec-Fetch-Site") != "same-origin"
-                or request.headers.get("X-Managed-Approval") != "1"):
-            return response({"state": "forbidden"}, 403)
+        if request.headers.get("Origin") != "https://" + request.host:
+            return response({"state": "forbidden", "reason": "origin_mismatch"}, 403)
+        if request.headers.get("Sec-Fetch-Site") != "same-origin":
+            return response({"state": "forbidden", "reason": "fetch_site"}, 403)
+        if request.headers.get("X-Managed-Approval") != "1":
+            return response({"state": "forbidden", "reason": "approval_header"}, 403)
         if (request.query_string or request.content_type != "application/json"
                 or request.content_length is None or not 0 <= request.content_length <= 4096):
             return response({"state": "invalid_request"}, 400)
         if not await self.allowed(request):
-            return response({"state": "forbidden"}, 403)
+            return response({"state": "forbidden", "reason": "administrator_required"}, 403)
         try:
             data = await request.json()
             if not isinstance(data, dict):
