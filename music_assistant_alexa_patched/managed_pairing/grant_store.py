@@ -5,7 +5,10 @@ from pathlib import Path
 import sqlite3
 import time
 
-from pairing import GRANT_TTL, MAX_GRANTS, SCOPE, digest, valid_secret
+if __package__:
+    from .pairing import GRANT_TTL, MAX_GRANTS, SCOPE, digest, valid_secret
+else:
+    from pairing import GRANT_TTL, MAX_GRANTS, SCOPE, digest, valid_secret
 
 
 class GrantStore:
