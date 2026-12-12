@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - feature/youtube-music-auth-manager
+      - fix/ytmusic-ingress-prefix
     paths:
       - 'youtube_music_auth/**'
       - '.github/workflows/ytmusic-auth-pilot.yml'
