@@ -1,5 +1,5 @@
 name: Music Assistant - Alexa Command Patch
-version: "2.10.15-p2"
+version: "2.10.15-p3"
 slug: alexa_patched_music_assistant
 description: Official Music Assistant 2.10.15 with Alexa command override and conservative lost-flow track recovery.
 url: https://github.com/Hessenplay/music-assistant-alexa-skill-prototype/tree/release/0.0.55-beta-rc1/music_assistant_alexa_patched
@@ -33,14 +33,22 @@ backup_exclude:
   - collage_images/*
   - .cache/*
   - library.db.backup
+  - managed_pairing_tls
+  - managed_pairing_tls/**
+  - managed_pairing
+  - managed_pairing/**
 stage: experimental
 tmpfs: true
 options:
   log_level: info
   safe_mode: false
+  managed_pairing_enabled: false
+  managed_pairing_bind: ""
 schema:
   log_level: list(debug|info|warning|error)
   safe_mode: bool
+  managed_pairing_enabled: bool
+  managed_pairing_bind: str?
 privileged:
   - SYS_ADMIN
   - DAC_READ_SEARCH
