@@ -18,3 +18,10 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install 'aiohttp==3.13.3'
       - run: python3 -m unittest discover -s music_assistant_alexa_patched/managed_pairing -v
+      - name: Validate binding against official source
+        run: |
+          tmp=$(mktemp -d)
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/music-assistant/server/2.10.15/music_assistant/controllers/webserver/controller.py -o "$tmp/controller.py"
+          python3 music_assistant_alexa_patched/managed_pairing/apply_binding.py "$tmp"
+          python3 -m compileall -q "$tmp"
+          test -f "$tmp/managed_pairing/ma_binding.py"
