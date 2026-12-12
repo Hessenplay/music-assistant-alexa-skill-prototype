@@ -28,7 +28,9 @@ RUN set -eu; target="$(/app/venv/bin/python -c 'import sysconfig; print(sysconfi
 
 COPY import_backup.py /usr/local/lib/ma-alexa-import.py
 COPY managed_pairing_options.py /usr/local/lib/ma-managed-pairing-options.py
+COPY managed_pairing_tls.py /usr/local/lib/managed_pairing_tls.py
+RUN command -v openssl
 COPY entrypoint.sh /usr/local/bin/ma-alexa-patched-entrypoint.sh
 RUN chmod 755 /usr/local/bin/ma-alexa-patched-entrypoint.sh && \
-    /app/venv/bin/python -m py_compile /usr/local/lib/ma-alexa-import.py /usr/local/lib/ma-managed-pairing-options.py
+    /app/venv/bin/python -m py_compile /usr/local/lib/ma-alexa-import.py /usr/local/lib/ma-managed-pairing-options.py /usr/local/lib/managed_pairing_tls.py
 ENTRYPOINT ["/usr/bin/tini", "-s", "--", "/usr/local/bin/ma-alexa-patched-entrypoint.sh", "--data-dir", "/data", "--cache-dir", "/data/.cache"]
