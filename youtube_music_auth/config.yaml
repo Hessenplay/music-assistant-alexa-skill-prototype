@@ -1,6 +1,6 @@
 name: "YouTube Music Auth Manager (Pilot)"
 description: "Isolated browser for user-authorized Music Assistant authentication"
-version: "0.3.0-alpha.3"
+version: "0.3.0-alpha.4"
 homeassistant: "2026.12.0"
 stage: experimental
 slug: "youtube_music_auth"
@@ -21,6 +21,8 @@ backup_exclude:
   - profile
   - profile/**
   - options.json
+  - managed_pairing
+  - managed_pairing/**
 options:
   WEB_AUTHENTICATION_PASSWORD: null
   MA_STATUS_URL: ""

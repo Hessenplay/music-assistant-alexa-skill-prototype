@@ -43,3 +43,24 @@ else
 fi
 chmod 0700 /data/profile
 chown -R "$uid:$gid" /data/profile
+
+# Provision the dedicated pairing state before the unprivileged setup service starts.
+# Do not change the owner or permissions of the shared /data mount.
+pairing=/data/managed_pairing
+if [ -L "$pairing" ] || { [ -e "$pairing" ] && [ ! -d "$pairing" ]; }; then
+    echo "Unexpected persistent pairing layout." >&2
+    exit 1
+fi
+if [ ! -d "$pairing" ]; then
+    mkdir -m 0700 "$pairing"
+fi
+chmod 0700 "$pairing"
+chown "$uid:$gid" "$pairing"
+if [ -L "$pairing/grant.json" ] || { [ -e "$pairing/grant.json" ] && [ ! -f "$pairing/grant.json" ]; }; then
+    echo "Unexpected persistent pairing grant layout." >&2
+    exit 1
+fi
+if [ -f "$pairing/grant.json" ]; then
+    chmod 0600 "$pairing/grant.json"
+    chown "$uid:$gid" "$pairing/grant.json"
+fi

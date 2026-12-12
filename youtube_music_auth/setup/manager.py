@@ -114,10 +114,11 @@ def summarize(servers, po, provider):
 
 
 class HealthManager:
-    def __init__(self, discover, po_health, config=configuration, interval=INTERVAL):
+    def __init__(self, discover, po_health, config=configuration, interval=INTERVAL, paired_health=None):
         self.discover = discover
         self.po_health = po_health
         self.config = config
+        self.paired_health = paired_health
         self.interval = interval
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -129,13 +130,20 @@ class HealthManager:
         self.last_checked_monotonic = None
         self.consecutive_checks = 0
 
+    def provider_check(self, url, token):
+        if self.paired_health is not None:
+            paired = self.paired_health()
+            if paired is not None:
+                return paired  # no fallback on expiry or revocation
+        return provider_health(url, token)
+
     def check(self):
         try:
             url, token = self.config()
             with ThreadPoolExecutor(max_workers=3) as pool:
                 ma = pool.submit(self.discover)
                 po = pool.submit(self.po_health)
-                provider = pool.submit(provider_health, url, token)
+                provider = pool.submit(self.provider_check, url, token)
                 servers, po_result, provider_result = ma.result(), po.result(), provider.result()
             result = {"servers": servers, "po_token": po_result, "provider": provider_result,
                       "state": summarize(servers, po_result, provider_result),

@@ -97,3 +97,10 @@ Discovery groups aliases using the internal server ID; the ID is never returned 
 The MA 2.10.15 native auth/authorization_url command validates return_url against the MA base/external URLs. The loopback setup UI is a separate origin, so the existing OAuth redirect flow does not provide a supported callback for this manager. Guest join codes are not a general service-account authorization flow. Do not bypass these restrictions or extract browser sessions. An upstream-compatible explicit device authorization or service-account pairing feature is a possible future MA patch; it requires scope enforcement, approval, expiry, revocation and tests. The optional existing read-only status-token configuration remains required for authenticated status. This release adds guided navigation, not completed automatic pairing.
 
 Source: https://github.com/music-assistant/server/blob/2.10.15/music_assistant/controllers/webserver/auth.py
+
+
+## 0.3.0-alpha.4 — device pairing client
+
+The loopback setup UI can explicitly start pairing against an operator-confirmed, trusted HTTPS origin. It displays the human code and polls every five seconds while the page is open. Device proof and the resulting narrow capability remain server-side; only the code, scope, state and non-secret grant ID are displayed. The capability is saved atomically in /data/managed_pairing/grant.json (0600, parent 0700), which is excluded from app backups by configuration (actual backup content still requires validation). Pending requests remain in memory. The existing health manager uses the scoped status endpoint instead of the broad MA API token when a grant exists; expiry or rejection does not trigger a fallback. Local disconnect deletes the client grant; admin revocation on MA is separate. No changes to the Google browser profile or provider authorization.
+
+This client requires the experimental MA pairing routes on a certificate-validated direct HTTPS origin. The native administrative approval UI, deployed MA image integration, and actual end-to-end TLS test remain outstanding. A stored grant is not proof of connectivity or playback. No deployment until the integration gates pass.
