@@ -38,7 +38,10 @@ chmod 600 "$tmp/client/options.json"
 docker network create --internal --subnet 172.30.32.0/24 "$net"
 start_ma() {
   docker run -d --name "$ma" --network "$net" --ip 172.30.32.5 \
-    -e MA_MANAGED_PAIRING_ENABLED=1 -v "$tmp/ma:/data" ma-pairing:ci --safe-mode
+    -e MA_MANAGED_PAIRING_ENABLED=1 -e MA_MANAGED_DEVICE_ENABLED=1 \
+    -e MA_MANAGED_DEVICE_BIND=172.30.32.5 -e MA_MANAGED_DEVICE_PORT=8449 \
+    -e MA_MANAGED_DEVICE_CERT=/data/server.crt -e MA_MANAGED_DEVICE_KEY=/data/server.key \
+    -v "$tmp/ma:/data" ma-pairing:ci --safe-mode
 }
 start_client() {
   docker run -d --name "$client" --network "$net" --ip 172.30.32.4 \
@@ -58,4 +61,17 @@ start_ma
 start_client
 phase restart
 phase revoke
+# Check that the normal HTTP listener coexists with the separate TLS channel.
+docker stop -t 25 "$ma" >/dev/null
+docker rm "$ma" >/dev/null
+sudo python3 - "$tmp/ma/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text())
+data["core"]["webserver"]["values"]["enable_ssl"] = False
+p.write_text(json.dumps(data))
+PY
+start_ma
+phase coexist
 echo "Real MA TLS pairing, client/server restart persistence and native revocation passed."
