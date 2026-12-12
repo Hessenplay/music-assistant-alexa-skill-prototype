@@ -6,6 +6,8 @@ network=ytmusic-pilot-ci
 app=ytmusic-pilot
 data=$(mktemp -d)
 cleanup() {
+  local status=$?
+  if [ "$status" != 0 ]; then docker logs "$app" 2>&1 || true; fi
   docker rm -f "$app" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   sudo rm -rf "$data"
@@ -54,7 +56,18 @@ for port in 5801 5802 5900; do
   code=$(request 172.30.32.3 "$port" || true)
   test "$code" = 000
 done
-docker exec "$app" python3 -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:5802/", timeout=5); assert r.status==200 and b"YouTube Music Auth Manager" in r.read()'
+# The ingress and loopback setup services start independently.
+setup_ready=0
+for i in $(seq 1 30); do
+  if docker exec "$app" python3 -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:5802/", timeout=2); assert r.status==200 and b"YouTube Music Auth Manager" in r.read()' 2>/dev/null; then
+    setup_ready=1; break
+  fi
+  sleep 1
+done
+test "$setup_ready" = 1
+docker exec "$app" sh -ec 'test "$(stat -c %a /data/managed_pairing)" = 700'
+docker exec "$app" python3 -c 'import json,urllib.request; s=json.load(urllib.request.urlopen("http://127.0.0.1:5802/status",timeout=5)); assert s["pairing"]=={"state":"not_connected"}'
+docker exec "$app" python3 -c 'import urllib.request,urllib.error; req=urllib.request.Request("http://127.0.0.1:5802/pairing/start",data=b"{}",headers={"Origin":"http://evil.example","X-Managed-UI":"1","Content-Type":"application/json"}); exec("try:\n urllib.request.urlopen(req,timeout=5)\nexcept urllib.error.HTTPError as e:\n assert e.code==403\nelse:\n raise AssertionError(\"Cross-origin pairing accepted\")")'
 docker exec "$app" python3 -c 'import urllib.request, urllib.error; req=urllib.request.Request("http://127.0.0.1:5802/", headers={"Host":"unexpected.invalid"}); exec("try:\n urllib.request.urlopen(req, timeout=5)\nexcept urllib.error.HTTPError as e:\n assert e.code == 403\nelse:\n raise AssertionError(\"Unexpected Host accepted\")")'
 docker exec "$app" python3 -c 'import json, time, urllib.request; exec("for _ in range(25):\n s=json.load(urllib.request.urlopen(\"http://127.0.0.1:5802/status\",timeout=5))\n if s[\"checked_at\"]: break\n time.sleep(1)\nelse: raise AssertionError(\"No health snapshot\")"); assert s["playback_verified"] is False; assert s["provider"]["state"] == "not_configured"; assert s["state"] == "ma_unreachable"; assert s["stale"] is False; assert s["events"]; assert "synthetic-pilot-test-only" not in json.dumps(s)'
 docker exec "$app" sh -ec 'test "$(readlink /config/profile)" = /data/profile; test "$(stat -c %a /data/profile)" = 700; touch /data/profile/ci-marker'
