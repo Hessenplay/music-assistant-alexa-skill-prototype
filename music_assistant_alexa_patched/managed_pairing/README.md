@@ -30,3 +30,12 @@ GrantStore uses a private directory (0700), SQLite file (0600), SHA-256 digests,
 PairingHTTP is an experimental aiohttp adapter for direct HTTPS only. It rejects query strings, foreign browser origins, oversized requests and extra body fields. It does not trust forwarded TLS headers. Administrative approval and revocation depend on an injected trusted administrator-authentication callback. Synthetic tests exercise the callback; binding to the actual Music Assistant authentication context and an approval UI remains required. Do not register these routes on the live server until that binding and reverse-proxy behavior are reviewed. Its dedicated scoped capability is not accepted by the generic MA API. No Google account credentials are handled.
 
 The adapter requires a thread-safe redacted provider snapshot callback. Native MA integration must capture the snapshot on the server event loop, not traverse mutable provider state from a worker thread. Direct TLS is required for this prototype; HA ingress termination is not yet supported. Tests are synthetic, not a live-system authorization or playback test.
+
+
+## Native MA binding
+
+`ma_binding.make_routes(controller)` binds the adapter to MA's existing `get_authenticated_user` and requires an administrator over direct TLS for approval/revocation. Forwarded HA ingress identities are not accepted by this pilot. Provider snapshots are captured on the MA event loop, with only aggregate availability crossing into the worker. The grant store uses MA's private storage directory. `apply_binding.py` validates the exact official 2.10.15 controller Git blob before registering routes, and compiles the patched source. Route registration is disabled by default unless MA_MANAGED_PAIRING_ENABLED=1.
+
+CI exercises the binding with mocked MA authentication, non-admin denial, rejection of ingress identities and event-loop access to provider state. A source-patch check validates the actual upstream controller. This is not yet a full-image integration test. The patch is not included in the live image build and no live endpoint has been enabled.
+
+Remaining: real HTTPS integration, authenticated approval UI, client pairing, disconnect/revocation, and a production authorization lifetime policy. Direct TLS is a deliberate current limitation. No Google session material or general MA administrator token is transferred to the manager. Google authorization remains a separate unresolved requirement.
