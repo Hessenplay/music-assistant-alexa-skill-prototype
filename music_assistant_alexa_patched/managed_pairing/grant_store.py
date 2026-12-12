@@ -1,4 +1,5 @@
 """Single-service durable grant store; no raw capabilities or user data."""
+from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
@@ -21,7 +22,7 @@ class GrantStore:
                 raise PermissionError("Grant database must be private")
         finally:
             os.close(fd)
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS grants (digest TEXT PRIMARY KEY, grant_id TEXT UNIQUE NOT NULL, expires REAL NOT NULL)")
 
     def connect(self):
@@ -29,7 +30,6 @@ class GrantStore:
         return sqlite3.connect(self.path, timeout=3)
 
     def issue(self, capability, grant_id):
-        from contextlib import closing
         now = self.clock()
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -40,13 +40,11 @@ class GrantStore:
             return True
 
     def allows(self, capability, scope):
-        from contextlib import closing
         if scope != SCOPE or not valid_secret(capability):
             return False
         with closing(self.connect()) as db:
             return db.execute("SELECT 1 FROM grants WHERE digest = ? AND expires > ?", (digest(capability), self.clock())).fetchone() is not None
 
     def revoke(self, grant_id):
-        from contextlib import closing
         with closing(self.connect()) as db, db:
             db.execute("DELETE FROM grants WHERE grant_id = ?", (grant_id,))
