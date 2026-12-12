@@ -10,6 +10,7 @@ on:
       - feature/youtube-music-auth-manager
       - fix/ytmusic-ingress-prefix
       - feature/ytmusic-integrated-setup
+      - feature/managed-music-auth
     paths:
       - 'youtube_music_auth/**'
       - '.github/workflows/ytmusic-auth-pilot.yml'
