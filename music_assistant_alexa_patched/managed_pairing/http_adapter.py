@@ -9,7 +9,10 @@ import asyncio
 import time
 
 from aiohttp import web
-from pairing import SCOPE
+if __package__:
+    from .pairing import SCOPE
+else:
+    from pairing import SCOPE
 
 PREFIX = "/managed-music/v1"
 LIMIT = 4096
