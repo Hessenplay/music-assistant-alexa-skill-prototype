@@ -152,6 +152,7 @@ class HealthManager:
             self.consecutive_checks = self.consecutive_checks + 1 if current == previous else 1
             if previous != current:
                 self.events.append({"from": previous, "to": current, "at": result["checked_at"]})
+                print(f"Managed status: {previous} -> {current}", flush=True)
             result["next_action"] = RECOVERY.get(current, "inspect_service_health")
             result["consecutive_checks"] = self.consecutive_checks
             self.snapshot = result
