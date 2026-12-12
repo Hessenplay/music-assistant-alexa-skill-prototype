@@ -1,0 +1,19 @@
+name: YouTube Music OAuth feasibility
+on:
+  push:
+    branches: [feature/ma-ytmusic-oauth]
+    paths:
+      - 'music_assistant_alexa_patched/oauth_poc/**'
+      - '.github/workflows/ytmusic-oauth-poc.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s music_assistant_alexa_patched/oauth_poc -v
