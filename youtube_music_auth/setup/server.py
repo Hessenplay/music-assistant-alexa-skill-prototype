@@ -158,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     httpd = ThreadingHTTPServer(("127.0.0.1", 5802), Handler)
     try:
-        trust = load_trust()
+        trust = load_trust("/data/managed_pairing/trust.json")
         call = partial(request, trust=trust)
         httpd.pairing_configured_origin = trust[0] if trust else None
     except (OSError, ValueError, TypeError, AttributeError):
