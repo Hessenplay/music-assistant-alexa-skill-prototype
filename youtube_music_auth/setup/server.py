@@ -103,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/status":
             status = self.server.manager.status()
             status["pairing"] = self.server.pairing.view()
+            status["pairing_configured_origin"] = getattr(self.server, "pairing_configured_origin", None)
             data = json.dumps(status).encode()
             kind = "application/json"
         else:
@@ -159,6 +160,7 @@ if __name__ == "__main__":
     try:
         trust = load_trust()
         call = partial(request, trust=trust)
+        httpd.pairing_configured_origin = trust[0] if trust else None
     except (OSError, ValueError, TypeError, AttributeError):
         # Keep setup UI available but fail closed, never use system trust after
         # invalid explicit trust configuration.
