@@ -1,5 +1,8 @@
 """Native HA ingress approval, separate from the direct TLS device API."""
 from pathlib import Path
+import os
+import ipaddress
+import stat
 from aiohttp import web
 from .http_adapter import response, PREFIX
 from .pairing import SCOPE
@@ -14,6 +17,7 @@ class IngressApproval:
         prefix = PREFIX + "/ingress"
         return [("GET", prefix + "/admin", self.page),
                 ("GET", prefix + "/admin.js", self.script),
+                ("GET", prefix + "/trust", self.trust),
                 ("POST", prefix + "/approve", self.approve),
                 ("POST", prefix + "/revoke", self.revoke)]
 
@@ -42,6 +46,24 @@ class IngressApproval:
 
     async def script(self, request):
         return await self.asset(request, "ingress.js", "application/javascript")
+
+    async def trust(self, request):
+        if not await self.allowed(request):
+            return response({"state":"forbidden"},403)
+        if os.environ.get("MA_MANAGED_DEVICE_ENABLED") != "1":
+            return response({"state":"unavailable"},404)
+        try:
+            address = ipaddress.ip_address(os.environ["MA_MANAGED_DEVICE_BIND"])
+            host = f"[{address}]" if address.version == 6 else str(address)
+            ca = Path(os.environ["MA_MANAGED_DEVICE_CERT"]).with_name("ca.crt")
+            if not stat.S_ISREG(ca.lstat().st_mode) or ca.stat().st_size > 8192:
+                raise ValueError("Invalid public CA")
+            pem = ca.read_text()
+            if "PRIVATE KEY" in pem or pem.count("-----BEGIN CERTIFICATE-----") != 1:
+                raise ValueError("Invalid public CA")
+            return response({"MA_PAIRING_ORIGIN":f"https://{host}:8449","MA_PAIRING_CA":pem})
+        except (OSError,ValueError,KeyError):
+            return response({"state":"unavailable"},404)
 
     async def dispatch(self, request, operation):
         # Trust only the native Supervisor peer + ingress socket check, never
