@@ -10,6 +10,8 @@ ORIGIN = "127.0.0.1:5802"
 CANDIDATES = ("http://homeassistant:8095", "http://172.30.32.1:8095",
               "http://music-assistant.local:8095")
 
+PO_SERVER = "http://d5369777-ytm-po-token-generator:4416"
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -33,6 +35,15 @@ def probe(origin):
     except (OSError, ValueError, AttributeError):
         return None
 
+def po_health():
+    try:
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(PO_SERVER + "/ping", timeout=2) as response:
+            return {"address": PO_SERVER, "reachable": response.status == 200}
+    except (OSError, ValueError):
+        return {"address": PO_SERVER, "reachable": False}
+
 def discover():
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CANDIDATES)) as pool:
         return [r for r in pool.map(probe, CANDIDATES) if r is not None]
@@ -53,7 +64,8 @@ class Handler(BaseHTTPRequestHandler):
             kind = "text/javascript; charset=utf-8"
         elif self.path == "/status":
             data = json.dumps({"servers": discover(),
-                               "authorization": "manual_setup_required"}).encode()
+                               "po_token": po_health(),
+                               "authorization": "provider_cookie_required"}).encode()
             kind = "application/json"
         else:
             self.send_error(404)
