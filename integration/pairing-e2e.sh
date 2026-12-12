@@ -28,8 +28,8 @@ printf '%s\n' 'subjectAltName=DNS:ma-pairing' 'extendedKeyUsage=serverAuth' 'bas
 openssl x509 -req -in "$tmp/server.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" \
   -CAcreateserial -days 1 -extfile "$tmp/ext" -out "$tmp/ma/server.crt" 2>/dev/null
 chmod 644 "$tmp/tls/ca.crt"
-# Seed only a new temporary MA instance's native webserver configuration.
-printf '%s\n' '{"core":{"webserver":{"domain":"webserver","values":{"bind_ip":"0.0.0.0","bind_port":8095,"enable_ssl":true,"ssl_certificate":"/data/server.crt","ssl_private_key":"/data/server.key"}}}}' > "$tmp/ma/settings.json"
+# Seed only a new temporary MA instance. The internal Docker network has no\n# default multicast route; native discovery all mode uses explicit interface IPs.
+printf '%s\n' '{"core":{"discovery":{"domain":"discovery","values":{"zeroconf_interfaces":"all","upnp_network_scan":false}},"webserver":{"domain":"webserver","values":{"bind_ip":"0.0.0.0","bind_port":8095,"enable_ssl":true,"ssl_certificate":"/data/server.crt","ssl_private_key":"/data/server.key"}}}}' > "$tmp/ma/settings.json"
 printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-browser-only-ci"}' > "$tmp/client/options.json"
 chmod 600 "$tmp/client/options.json"
 docker network create --internal --subnet 172.30.32.0/24 "$net"
@@ -47,6 +47,7 @@ phase() {
 }
 start_ma
 start_client
+echo "Waiting for native TLS and local client services (isolated network)."
 phase connect
 docker stop -t 25 "$client" "$ma" >/dev/null
 docker rm "$client" "$ma" >/dev/null

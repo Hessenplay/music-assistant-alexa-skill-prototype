@@ -46,14 +46,16 @@ def local(action=None, body=None):
 
 def wait_for(fn, message, seconds=100):
     deadline = time.monotonic() + seconds
+    last_error = "condition not met"
     while time.monotonic() < deadline:
         try:
             if result := fn():
                 return result
-        except (OSError, ValueError, AssertionError):
-            pass
+        except (OSError, ValueError, AssertionError) as error:
+            # Report only the error class, never request bodies or authentication data.
+            last_error = type(error).__name__
         time.sleep(2)
-    raise AssertionError(message)
+    raise AssertionError(message + " (" + last_error + ")")
 
 def ready():
     wait_for(lambda: request(BASE + "/info")[0] == 200, "Native MA TLS server unavailable", 150)
