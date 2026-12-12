@@ -1,6 +1,6 @@
 # Use the original release image; do not rebuild or fork the MA server.
 FROM ghcr.io/music-assistant/server:2.10.15
-ARG BUILD_VERSION=2.10.15-p3.1
+ARG BUILD_VERSION=2.10.15-p3.2
 ARG BUILD_ARCH
 LABEL io.hass.version="${BUILD_VERSION}" \
       io.hass.name="Music Assistant - Alexa Command Patch" \
