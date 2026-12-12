@@ -18,12 +18,17 @@ small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 <button id="refresh" type="button">Server suchen</button>
 <p><small>Die Erkennung prüft nur öffentliche Serverinformationen. Für die Anmeldung den vertrauenswürdigen HTTPS-Zugang zu Music Assistant verwenden.</small></p>
 </section>
-<section><h2>2. Google-Konto verbinden</h2>
+<section><h2>2. Wiedergabe vorbereiten</h2>
+<p id="po-status" role="status">Noch nicht geprüft.</p>
+<p>PO Token Server URL: <code id="po-address"></code></p>
+<p><small>Dieser Server ist für Wiedergabetokens zuständig, nicht für die Google-Anmeldung.</small></p>
+</section>
+<section><h2>3. Google-Konto verbinden</h2>
 <p>Die Anmeldung erfolgt auf der Originalseite. Bestehende Browsersitzungen bleiben erhalten.</p>
 <a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Music öffnen</a>
 </section>
-<section><h2>3. Music Assistant einrichten</h2>
-<p>Die automatische Verbindung und Sitzungspflege sind noch nicht freigegeben. Keine Google-Zugangsdaten auf dieser Seite eingeben.</p>
+<section><h2>4. Music Assistant einrichten</h2>
+<p>Music Assistant benötigt derzeit Benutzername, Login-Cookie und PO Token Server URL. Eine direkte Google-Autorisierung ist im Provider nicht vorhanden. Öffne Music Assistant über deinen bekannten geschützten Zugang und nutze die offizielle Einrichtung. Diese App liest keine Google-Sitzungsdaten aus. Keine Zugangsdaten auf dieser Seite eingeben.</p>
 <a href="https://www.music-assistant.io/music-providers/youtube-music/" target="_blank" rel="noopener noreferrer">Offizielle Provider-Anleitung</a>
 </section>
 </main><script src="/setup.js"></script>
