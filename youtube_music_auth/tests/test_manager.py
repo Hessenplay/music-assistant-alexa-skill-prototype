@@ -79,6 +79,26 @@ class ManagedAuthTests(unittest.TestCase):
         self.assertEqual(mgr.status()["state"], "check_failed")
         self.assertNotIn("private", str(mgr.status()))
 
+    def test_transitions_and_freshness(self):
+        mgr = manager.HealthManager(lambda: [{"address": "http://ma"}],
+                                    lambda: {"reachable": True},
+                                    config=lambda: ("", ""), interval=10)
+        mgr.check()
+        mgr.check()
+        result = mgr.status()
+        self.assertEqual(len(result["events"]), 1)
+        self.assertEqual(result["consecutive_checks"], 2)
+        self.assertEqual(result["next_action"], "authorize_ma_status")
+        result["servers"].clear()
+        self.assertEqual(len(mgr.status()["servers"]), 1)
+        mgr.po_health = lambda: {"reachable": False}
+        mgr.check()
+        self.assertEqual(mgr.status()["next_action"], "check_po_service")
+        self.assertEqual(len(mgr.status()["events"]), 2)
+        self.assertEqual(mgr.status()["consecutive_checks"], 1)
+        with patch.object(manager.time, "monotonic", return_value=mgr.last_checked_monotonic + 31):
+            self.assertTrue(mgr.status()["stale"])
+
     def test_configuration_no_other_values(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "options.json"
