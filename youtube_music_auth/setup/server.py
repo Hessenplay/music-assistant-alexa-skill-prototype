@@ -8,7 +8,9 @@ from urllib.parse import urlsplit
 
 if __name__ == '__main__':
     from manager import HealthManager
-    from pairing_client import Client
+    from pairing_client import Client, request
+    from pairing_trust import load_trust
+    from functools import partial
 
 ROOT = Path(__file__).parent
 ORIGIN = "127.0.0.1:5802"
@@ -154,7 +156,16 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     httpd = ThreadingHTTPServer(("127.0.0.1", 5802), Handler)
-    httpd.pairing = Client("/data/managed_pairing")
+    try:
+        trust = load_trust()
+        call = partial(request, trust=trust)
+    except (OSError, ValueError, TypeError, AttributeError):
+        # Keep setup UI available but fail closed, never use system trust after
+        # invalid explicit trust configuration.
+        print("Managed pairing TLS configuration invalid", flush=True)
+        def call(*args, **kwargs):
+            return {"state": "unreachable"}
+    httpd.pairing = Client("/data/managed_pairing", call=call)
     httpd.manager = HealthManager(discover, po_health, paired_health=httpd.pairing.health)
     httpd.manager.start()
     try:
