@@ -12,6 +12,45 @@ const recovery = document.getElementById("recovery-action");
 const events = document.getElementById("health-events");
 const actions = {wait_for_initial_check:"Erste Prüfung abwarten",check_ma_service:"Music-Assistant-Dienst prüfen",check_po_service:"PO-Token-Dienst prüfen",authorize_ma_status:"MA-Statuszugriff autorisieren",correct_ma_configuration:"App-Konfiguration prüfen",open_ma_provider_setup:"Provider in Music Assistant einrichten",verify_playback_in_ma:"Wiedergabe in Music Assistant prüfen",inspect_provider_in_ma:"Providerfehler in Music Assistant prüfen",check_ma_api:"MA-API-Verbindung prüfen",inspect_service_health:"Managed-Service-Status prüfen"};
 const refresh = document.getElementById("refresh");
+const chooser = document.getElementById("ma-server");
+const originText = document.getElementById("ma-origin");
+const hint = document.getElementById("connection-hint");
+const openMA = document.getElementById("open-ma");
+let discovered = [];
+function selectedOrigin() {
+  const value = discovered[Number(chooser.value)]?.reported_https;
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash ? url.origin : null;
+  } catch { return null; }
+}
+function renderConnection() {
+  const previous = chooser.value;
+  chooser.replaceChildren();
+  discovered.forEach((s, i) => {
+    const option = document.createElement("option");
+    option.value = String(i);
+    option.textContent = s.address + " · " + s.version;
+    chooser.append(option);
+  });
+  if (discovered.length && Number(previous) < discovered.length) chooser.value = previous || "0";
+  chooser.disabled = !discovered.length;
+  const origin = selectedOrigin();
+  openMA.disabled = !origin;
+  originText.textContent = origin ? "Vom Server gemeldete Adresse (nicht verifiziert): " + origin : "";
+  hint.textContent = origin ? "Prüfe, ob dies deine bekannte Music-Assistant-Adresse ist." : (discovered.length ? "Kein eindeutiger HTTPS-Zugang gemeldet. Nutze deinen bekannten Music-Assistant-Zugang in Home Assistant." : "Kein Server erkannt.");
+}
+chooser.addEventListener("change", () => {
+  const origin = selectedOrigin();
+  openMA.disabled = !origin;
+  originText.textContent = origin ? "Vom Server gemeldete Adresse (nicht verifiziert): " + origin : "";
+  hint.textContent = origin ? "Prüfe, ob dies deine bekannte Music-Assistant-Adresse ist." : "Kein eindeutiger HTTPS-Zugang gemeldet.";
+});
+openMA.addEventListener("click", () => {
+  const origin = selectedOrigin();
+  if (origin && window.confirm("Ist " + origin + " deine bekannte Music-Assistant-Adresse?")) window.open(origin, "_blank", "noopener,noreferrer");
+});
 async function update() {
   refresh.disabled = true;
   statusNode.textContent = "Suche läuft …";
@@ -39,12 +78,16 @@ async function update() {
       ? "PO Token Generator erreichbar."
       : "PO Token Generator nicht erreichbar.";
     poAddress.textContent = result.po_token.address || "";
+    discovered = result.stale ? [] : result.servers;
+    renderConnection();
     for (const server of result.servers) {
       const row = document.createElement("li");
-      row.textContent = server.address + " · Version " + server.version;
+      row.textContent = (server.addresses || [server.address]).join(" / ") + " · Version " + server.version;
       serversNode.append(row);
     }
   } catch {
+    discovered = [];
+    renderConnection();
     statusNode.textContent = "Serverprüfung nicht verfügbar.";
     poStatus.textContent = "Status unbekannt.";
     managed.textContent = "Status nicht verfügbar";

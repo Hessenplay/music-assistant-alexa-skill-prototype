@@ -22,6 +22,14 @@ small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 <button id="refresh" type="button">Status aktualisieren</button>
 <p><small>Die Erkennung prüft nur öffentliche Serverinformationen. Für die Anmeldung den vertrauenswürdigen HTTPS-Zugang zu Music Assistant verwenden.</small></p>
 </section>
+<section><h2>Music Assistant verbinden</h2>
+<p id="connection-hint" role="status">Servererkennung abwarten.</p>
+<label for="ma-server">Gefundener Server</label>
+<select id="ma-server" disabled></select>
+<p id="ma-origin"></p>
+<button id="open-ma" type="button" disabled>Music Assistant öffnen</button>
+<p><small>Öffnet ausschließlich die angezeigte HTTPS-Adresse nach deiner Bestätigung. Anmeldung auf der originalen Music-Assistant-Oberfläche. Der automatische Rückkanal ist noch nicht verfügbar; der Statuszugriff wird weiterhin separat über die App-Konfiguration autorisiert.</small></p>
+</section>
 <section><h2>Provider-Status</h2>
 <p id="provider-status" role="status">Noch nicht geprüft.</p>
 <p><small>Optional: MA_STATUS_URL (vertrauenswürdiger HTTPS-Ursprung) und MA_STATUS_TOKEN (Music-Assistant-Zugang mit providers:read) in der HA-App-Konfiguration hinterlegen. Ein geladener Provider ist kein Nachweis funktionierender Wiedergabe.</small></p>
