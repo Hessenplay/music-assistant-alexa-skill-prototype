@@ -1,3 +1,0 @@
-#!/bin/sh
-set -eu
-exec /usr/sbin/nginx -e /dev/null -p /tmp/ -c /etc/ytmusic-ingress.conf -g 'daemon off;'
