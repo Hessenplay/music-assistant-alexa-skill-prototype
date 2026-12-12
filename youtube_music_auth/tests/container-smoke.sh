@@ -5,6 +5,8 @@ image=ytmusic-auth-pilot:ci
 network=ytmusic-pilot-ci
 app=ytmusic-pilot
 data=$(mktemp -d)
+# Synthetic Supervisor mount: allow traversal by container UID without granting listing or write access.
+chmod 0711 "$data"
 cleanup() {
   local status=$?
   if [ "$status" != 0 ]; then docker logs "$app" 2>&1 || true; fi
@@ -65,7 +67,7 @@ for i in $(seq 1 30); do
   sleep 1
 done
 test "$setup_ready" = 1
-docker exec "$app" sh -ec 'test "$(stat -c %a /data/managed_pairing)" = 700'
+docker exec "$app" sh -ec 'test "$(stat -c %a /data/managed_pairing)" = 700; test "$(stat -c %u:%g /data/managed_pairing)" = "${USER_ID:-1000}:${GROUP_ID:-1000}"'
 docker exec "$app" python3 -c 'import json,urllib.request; s=json.load(urllib.request.urlopen("http://127.0.0.1:5802/status",timeout=5)); assert s["pairing"]=={"state":"not_connected"}'
 docker exec "$app" python3 -c 'import urllib.request,urllib.error; req=urllib.request.Request("http://127.0.0.1:5802/pairing/start",data=b"{}",headers={"Origin":"http://evil.example","X-Managed-UI":"1","Content-Type":"application/json"}); exec("try:\n urllib.request.urlopen(req,timeout=5)\nexcept urllib.error.HTTPError as e:\n assert e.code==403\nelse:\n raise AssertionError(\"Cross-origin pairing accepted\")")'
 docker exec "$app" python3 -c 'import urllib.request, urllib.error; req=urllib.request.Request("http://127.0.0.1:5802/", headers={"Host":"unexpected.invalid"}); exec("try:\n urllib.request.urlopen(req, timeout=5)\nexcept urllib.error.HTTPError as e:\n assert e.code == 403\nelse:\n raise AssertionError(\"Unexpected Host accepted\")")'
