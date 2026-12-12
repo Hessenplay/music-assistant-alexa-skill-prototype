@@ -1,5 +1,6 @@
 """Client for explicitly approved, YTM-status-only MA device grants."""
 import json
+import ssl
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +10,7 @@ import urllib.error
 import urllib.request
 
 from manager import NoRedirect, validate_origin
+from pairing_trust import context_for
 
 SCOPE = "ytmusic.status.read"
 PREFIX = "/managed-music/v1"
@@ -20,7 +22,7 @@ def secret_ok(value):
         c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" for c in value)
 
 
-def request(origin, action, body, capability=None):
+def request(origin, action, body, capability=None, *, trust=None):
     if validate_origin(origin) != origin or action not in ("start", "poll", "status"):
         return {"state": "invalid_configuration"}
     headers = {"Content-Type": "application/json"}
@@ -31,7 +33,9 @@ def request(origin, action, body, capability=None):
     try:
         req = urllib.request.Request(origin + PREFIX + "/" + action,
                                      data=json.dumps(body).encode(), headers=headers, method="POST")
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        context = context_for(origin, trust)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                             urllib.request.HTTPSHandler(context=context))
         with opener.open(req, timeout=5) as res:
             raw = res.read(8193)
         if len(raw) > 8192:
@@ -42,6 +46,8 @@ def request(origin, action, body, capability=None):
         return {"state": {401: "authorization_required", 403: "authorization_required",
                           404: "pairing_not_supported", 429: "slow_down",
                           400: "invalid_or_expired"}.get(error.code, "unreachable")}
+    except ssl.SSLCertVerificationError:
+        return {"state": "unreachable"}
     except (OSError, ValueError, TypeError):
         return {"state": "unreachable"}
 
