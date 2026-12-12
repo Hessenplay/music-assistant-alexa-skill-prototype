@@ -27,11 +27,15 @@ def verify_leaf(ca, cert, key, address):
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
 
-def issue_leaf(work, ca, ca_key, address):
+def issue_leaf(work, ca, ca_key, address, existing_key=None):
     cert, key, csr = work/"server.crt", work/"server.key", work/"server.csr"
-    run("req","-new","-newkey","rsa:3072","-nodes","-subj","/CN=Managed Music Device",
-        "-keyout",key,"-out",csr)
-    key.chmod(0o600)
+    if existing_key is None:
+        run("req","-new","-newkey","rsa:3072","-nodes","-subj","/CN=Managed Music Device",
+            "-keyout",key,"-out",csr)
+        key.chmod(0o600)
+    else:
+        key = existing_key
+        run("req","-new","-key",key,"-subj","/CN=Managed Music Device","-out",csr)
     ext = work/"leaf.ext"
     ext.write_text("subjectAltName=IP:" + address + "\n"
                    "basicConstraints=critical,CA:FALSE\n"
@@ -82,12 +86,12 @@ def ensure_tls(root, address):
     # requires reissuing under the existing CA, not replacing the trust root.
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert,key)
+    run("verify", "-x509_strict", "-no_check_time", "-purpose", "sslserver", "-CAfile", ca, cert)
     try:
         verify_leaf(ca,cert,key,address)
         run("x509","-in",cert,"-noout","-checkend",30*86400)
     except subprocess.CalledProcessError:
         with tempfile.TemporaryDirectory(dir=root) as tmp:
-            new_cert,new_key=issue_leaf(Path(tmp),ca,ca_key,address)
-            os.replace(new_key,key)
+            new_cert,_=issue_leaf(Path(tmp),ca,ca_key,address,existing_key=key)
             os.replace(new_cert,cert)
     return cert,key
