@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 if __name__ == '__main__':
     from manager import HealthManager
+    from pairing_client import Client
 
 ROOT = Path(__file__).parent
 ORIGIN = "127.0.0.1:5802"
@@ -98,11 +99,16 @@ class Handler(BaseHTTPRequestHandler):
             data = (ROOT / "setup.js").read_bytes()
             kind = "text/javascript; charset=utf-8"
         elif self.path == "/status":
-            data = json.dumps(self.server.manager.status()).encode()
+            status = self.server.manager.status()
+            status["pairing"] = self.server.pairing.view()
+            data = json.dumps(status).encode()
             kind = "application/json"
         else:
             self.send_error(404)
             return
+        self.send_data(data, kind)
+
+    def send_data(self, data, kind):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", "no-store")
@@ -114,9 +120,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_POST(self):
+        # Loopback browser UI only. Cross-origin forms, DNS rebinding and CORS
+        # preflights cannot authorize a pairing action.
+        if (self.headers.get("Host") != ORIGIN
+                or self.headers.get("Origin") != "http://" + ORIGIN
+                or self.headers.get("X-Managed-UI") != "1"):
+            self.send_error(403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "-1"))
+            if not 0 <= length <= 2048 or self.headers.get("Content-Type") != "application/json":
+                raise ValueError()
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError()
+            if self.path == "/pairing/start" and set(data) == {"origin"}:
+                result = self.server.pairing.start(data["origin"])
+            elif self.path == "/pairing/poll" and not data:
+                result = self.server.pairing.poll()
+            elif self.path == "/pairing/disconnect" and not data:
+                result = self.server.pairing.disconnect()
+            else:
+                self.send_error(400)
+                return
+        except (ValueError, TypeError):
+            self.send_error(400)
+            return
+        except Exception:
+            self.send_error(503)
+            return
+        self.send_data(json.dumps(result).encode(), "application/json")
+
 if __name__ == "__main__":
     httpd = ThreadingHTTPServer(("127.0.0.1", 5802), Handler)
-    httpd.manager = HealthManager(discover, po_health)
+    httpd.pairing = Client("/data/managed_pairing")
+    httpd.manager = HealthManager(discover, po_health, paired_health=httpd.pairing.health)
     httpd.manager.start()
     try:
         httpd.serve_forever()
