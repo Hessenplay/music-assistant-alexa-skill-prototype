@@ -42,13 +42,13 @@ headers=$(docker run --rm --network "$network" --ip 172.30.32.2 curlimages/curl:
   --connect-timeout 2 --max-time 5 -s -D - -o /dev/null \
   -H "X-Forwarded-Prefix: $prefix" -H "X-Ingress-Path: $prefix" \
   http://172.30.32.4:5800/ | tr -d '\r')
-printf '%s\n' "$headers" | grep -qiE "^Location: ${prefix}/login/$"
-printf '%s\n' "$headers" | grep -qiE "^Set-Cookie: login_success_url=.*;[[:space:]]*Path=${prefix}/"
+printf '%s\n' "$headers" | grep -qiE "^Location: ${prefix}/login/$" || { echo "Unexpected synthetic redirect response:"; printf '%s\n' "$headers"; exit 1; }
+printf '%s\n' "$headers" | grep -qiE "^Set-Cookie: login_success_url=.*;[[:space:]]*Path=${prefix}/" || { echo "Unexpected synthetic cookie scope:"; printf '%s\n' "$headers"; exit 1; }
 # Legacy header still supported, without any real session or secret.
 legacy=$(docker run --rm --network "$network" --ip 172.30.32.2 curlimages/curl:8.12.1 \
   --connect-timeout 2 --max-time 5 -s -D - -o /dev/null \
   -H "X-Ingress-Path: $prefix" http://172.30.32.4:5800/ | tr -d '\r')
-printf '%s\n' "$legacy" | grep -qiE "^Location: ${prefix}/login/$"
+printf '%s\n' "$legacy" | grep -qiE "^Location: ${prefix}/login/$" || { echo "Unexpected legacy redirect:"; printf '%s\n' "$legacy"; exit 1; }
 test "$(request 172.30.32.3 5800)" = 403
 for port in 5801 5900; do
   code=$(request 172.30.32.3 "$port" || true)
