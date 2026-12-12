@@ -2,6 +2,7 @@
 import json
 import os
 import ssl
+import socket
 import sys
 import time
 import urllib.error
@@ -53,12 +54,34 @@ def wait_for(fn, message, seconds=100):
                 return result
         except (OSError, ValueError, AssertionError) as error:
             # Report only the error class, never request bodies or authentication data.
-            last_error = type(error).__name__
+            reason = error.reason if isinstance(error, urllib.error.URLError) else error
+            last_error = type(reason).__name__
+            if isinstance(reason, ssl.SSLCertVerificationError):
+                last_error += f" verify_code={reason.verify_code}: {reason.verify_message}"
+            elif isinstance(reason, OSError):
+                last_error += f" errno={reason.errno}"
         time.sleep(2)
     raise AssertionError(message + " (" + last_error + ")")
 
 def ready():
-    wait_for(lambda: request(BASE + "/info")[0] == 200, "Native MA TLS server unavailable", 150)
+    addresses = wait_for(lambda: socket.getaddrinfo("ma-pairing", 8095, socket.AF_INET, socket.SOCK_STREAM),
+                         "Docker DNS resolution failed", 30)
+    assert {item[4][0] for item in addresses} == {"172.30.32.5"}
+    print("Docker DNS passed.", flush=True)
+    def tcp():
+        with socket.create_connection(("ma-pairing", 8095), timeout=3):
+            return True
+    wait_for(tcp, "Native MA TCP port unavailable", 90)
+    print("TCP passed.", flush=True)
+    def tls():
+        context = ssl.create_default_context(cafile=CA)
+        with socket.create_connection(("ma-pairing", 8095), timeout=5) as raw:
+            with context.wrap_socket(raw, server_hostname="ma-pairing") as connection:
+                return connection.version()
+    version = wait_for(tls, "Native MA TLS verification failed", 30)
+    print("Verified TLS passed: " + version, flush=True)
+    wait_for(lambda: request(BASE + "/info")[0] == 200, "Native MA HTTP /info unavailable", 45)
+    print("Native MA HTTP /info passed.", flush=True)
     wait_for(lambda: request(LOCAL + "/status")[0] == 200, "Client setup service unavailable")
 
 def login():

@@ -9,3 +9,5 @@ Gates: actual MA native setup and login, explicit administrator approval, reject
 CI must pass before any real-instance rollout. The test-specific trust root is never included in the production image.
 
 The test network deliberately has no default route to the Internet. The fresh MA test configuration uses native `zeroconf_interfaces: all` so Zeroconf binds explicit container interfaces rather than depending on a default multicast route. No production networking changes or additional container privileges are needed.
+
+CI CA and leaf certificates explicitly include RFC 5280 key usage and identifiers. The shell harness verifies the chain with `openssl verify -x509_strict -purpose sslserver -verify_hostname` before startup; readiness separately checks Docker DNS, TCP, certificate-validating TLS, and the MA HTTP endpoint. No verification flags are relaxed.

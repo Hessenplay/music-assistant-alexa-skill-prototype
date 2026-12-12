@@ -21,12 +21,15 @@ mkdir "$tmp/ma" "$tmp/client" "$tmp/tls"
 chmod 0711 "$tmp" "$tmp/client" "$tmp/tls"
 # Trust a unique test-only CA, not an insecure TLS verification bypass.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=Managed-Pairing-CI-CA \
-  -addext basicConstraints=critical,CA:TRUE -keyout "$tmp/ca.key" -out "$tmp/tls/ca.crt" 2>/dev/null
+  -addext basicConstraints=critical,CA:TRUE \
+  -addext keyUsage=critical,keyCertSign,cRLSign -addext subjectKeyIdentifier=hash -keyout "$tmp/ca.key" -out "$tmp/tls/ca.crt" 2>/dev/null
 openssl req -new -newkey rsa:2048 -nodes -subj /CN=ma-pairing \
   -keyout "$tmp/ma/server.key" -out "$tmp/server.csr" 2>/dev/null
-printf '%s\n' 'subjectAltName=DNS:ma-pairing' 'extendedKeyUsage=serverAuth' 'basicConstraints=CA:FALSE' > "$tmp/ext"
+printf '%s\n' 'subjectAltName=DNS:ma-pairing' 'extendedKeyUsage=serverAuth' 'basicConstraints=critical,CA:FALSE' \
+  'keyUsage=critical,digitalSignature,keyEncipherment' 'subjectKeyIdentifier=hash' 'authorityKeyIdentifier=keyid,issuer' > "$tmp/ext"
 openssl x509 -req -in "$tmp/server.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" \
   -CAcreateserial -days 1 -extfile "$tmp/ext" -out "$tmp/ma/server.crt" 2>/dev/null
+openssl verify -x509_strict -purpose sslserver -verify_hostname ma-pairing -CAfile "$tmp/tls/ca.crt" "$tmp/ma/server.crt"
 chmod 644 "$tmp/tls/ca.crt"
 # Seed only a new temporary MA instance. The internal Docker network has no\n# default multicast route; native discovery all mode uses explicit interface IPs.
 printf '%s\n' '{"core":{"discovery":{"domain":"discovery","values":{"zeroconf_interfaces":"all","upnp_network_scan":false}},"webserver":{"domain":"webserver","values":{"bind_ip":"0.0.0.0","bind_port":8095,"enable_ssl":true,"ssl_certificate":"/data/server.crt","ssl_private_key":"/data/server.key"}}}}' > "$tmp/ma/settings.json"
