@@ -88,3 +88,12 @@ The alpha is not the final seamless login solution. Existing Google login does n
 ## 0.3.0-alpha.2
 
 Adds bounded in-memory status transition history, snapshot isolation, freshness detection and state-specific recovery guidance. The service retries read-only checks each cycle. No automatic provider restart or Google reauthentication. Events are reset on app restart; no sensitive data or authentication material is included.
+
+
+## 0.3.0-alpha.3 — guided MA connection
+
+Discovery groups aliases using the internal server ID; the ID is never returned to the UI. The UI shows an HTTPS origin advertised by the server, if unambiguous. Advertisements are not proof of identity: the operator must confirm their known origin before opening it. The manager does not automatically connect to this advertised URL or send any token there. If there is no suitable HTTPS origin, use the known Home Assistant entry point.
+
+The MA 2.10.15 native auth/authorization_url command validates return_url against the MA base/external URLs. The loopback setup UI is a separate origin, so the existing OAuth redirect flow does not provide a supported callback for this manager. Guest join codes are not a general service-account authorization flow. Do not bypass these restrictions or extract browser sessions. An upstream-compatible explicit device authorization or service-account pairing feature is a possible future MA patch; it requires scope enforcement, approval, expiry, revocation and tests. The optional existing read-only status-token configuration remains required for authenticated status. This release adds guided navigation, not completed automatic pairing.
+
+Source: https://github.com/music-assistant/server/blob/2.10.15/music_assistant/controllers/webserver/auth.py
