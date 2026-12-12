@@ -64,3 +64,14 @@ if [ -f "$pairing/grant.json" ]; then
     chmod 0600 "$pairing/grant.json"
     chown "$uid:$gid" "$pairing/grant.json"
 fi
+
+# Supervisor options may be root-only. Copy only the two non-secret TLS
+# settings into the private service-owned directory, never the password or token.
+# Recreate atomically on every startup; a failed write must prevent startup.
+trust_tmp=$(mktemp "$pairing/.trust.XXXXXX")
+trap 'rm -f "$trust_tmp"' EXIT
+jq -ce '{MA_PAIRING_ORIGIN: (.MA_PAIRING_ORIGIN // ""), MA_PAIRING_CA: (.MA_PAIRING_CA // "")}' /data/options.json > "$trust_tmp"
+chmod 0600 "$trust_tmp"
+chown "$uid:$gid" "$trust_tmp"
+mv -fT "$trust_tmp" "$pairing/trust.json"
+trap - EXIT
