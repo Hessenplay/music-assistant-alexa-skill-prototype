@@ -1,7 +1,7 @@
 name: Managed Music Pairing E2E
 on:
   push:
-    branches: [feature/ytmusic-pairing-e2e]
+    branches: [feature/ytmusic-pairing-e2e, feature/ytmusic-ha-ingress]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
           python3 -m py_compile integration/pairing_e2e.py
           bash -n integration/pairing-e2e.sh
           node --check music_assistant_alexa_patched/managed_pairing/admin.js
+          node --check music_assistant_alexa_patched/managed_pairing/ingress.js
           node --check youtube_music_auth/setup/setup.js
       - name: Build native MA pairing test image
         run: docker build -f integration/Dockerfile.ma-pairing -t ma-pairing:ci .
