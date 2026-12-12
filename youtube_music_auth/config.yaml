@@ -1,6 +1,6 @@
 name: "YouTube Music Auth Manager (Pilot)"
 description: "Isolated browser for user-authorized Music Assistant authentication"
-version: "0.3.0-alpha.6"
+version: "0.3.0-alpha.7"
 homeassistant: "2026.12.0"
 stage: experimental
 slug: "youtube_music_auth"
@@ -27,10 +27,14 @@ options:
   WEB_AUTHENTICATION_PASSWORD: null
   MA_STATUS_URL: ""
   MA_STATUS_TOKEN: ""
+  MA_PAIRING_ORIGIN: ""
+  MA_PAIRING_CA: ""
 schema:
   WEB_AUTHENTICATION_PASSWORD: "password(16,)"
   MA_STATUS_URL: "str?"
   MA_STATUS_TOKEN: "password?"
+  MA_PAIRING_ORIGIN: "str?"
+  MA_PAIRING_CA: "str?"
 environment:
   KEEP_APP_RUNNING: "1"
   WEB_LISTENING_PORT: "5801"
