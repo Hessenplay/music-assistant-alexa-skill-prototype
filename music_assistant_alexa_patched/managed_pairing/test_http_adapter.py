@@ -19,6 +19,19 @@ class HTTPTests(unittest.IsolatedAsyncioTestCase):
                     query_string=query, content_type="application/json",
                     content_length=size, json=AsyncMock(return_value={} if data is None else data))
 
+    async def test_admin_assets_require_https_and_no_query(self):
+        for handler in (self.adapter.admin_page, self.adapter.admin_script):
+            for req in (self.req(secure=False), self.req(query="code=anything"),
+                        self.req(headers={"Origin": "https://foreign.example"})):
+                self.assertEqual((await handler(req)).status, 403)
+            result = await handler(self.req())
+            self.assertEqual(result.status, 200)
+            self.assertEqual(result.headers["Cache-Control"], "no-store")
+            self.assertIn("frame-ancestors 'none'", result.headers["Content-Security-Policy"])
+        self.assertIn(b"ytmusic.status.read", (await self.adapter.admin_page(self.req())).body)
+        self.assertIn(b'"/auth/login"', (await self.adapter.admin_script(self.req())).body)
+        self.admin.assert_not_called()
+
     async def test_untrusted_transport(self):
         for req in (self.req(secure=False, headers={"X-Forwarded-Proto": "https"}),
                     self.req(headers={"Origin": "https://other.example"}),

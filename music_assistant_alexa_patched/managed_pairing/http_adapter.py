@@ -5,6 +5,7 @@ provider snapshot function. No request parameter can grant administrator rights.
 Only direct TLS is accepted; forwarded headers never establish trust.
 """
 from collections import deque
+from pathlib import Path
 import asyncio
 import time
 
@@ -35,10 +36,31 @@ class PairingHTTP:
         self.requests = deque()
 
     def routes(self):
-        return [("POST", PREFIX + "/" + action, handler) for action, handler in (
+        return [("GET", PREFIX + "/admin", self.admin_page),
+                ("GET", PREFIX + "/admin.js", self.admin_script)] + [("POST", PREFIX + "/" + action, handler) for action, handler in (
             ("start", self.start), ("approve", self.approve),
             ("poll", self.poll), ("status", self.status), ("revoke", self.revoke),
         )]
+
+    async def _admin_asset(self, request, filename, content_type):
+        # The static page contains no account or pairing state. All operations
+        # still require native server-validated administrator authentication.
+        if not request.secure or request.query_string:
+            return response({"state": "forbidden"}, 403)
+        if request.headers.get("Origin") not in (None, "https://" + request.host):
+            return response({"state": "forbidden"}, 403)
+        return web.Response(body=Path(__file__).with_name(filename).read_bytes(),
+                            content_type=content_type, headers={
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        })
+
+    async def admin_page(self, request):
+        return await self._admin_asset(request, "admin.html", "text/html")
+
+    async def admin_script(self, request):
+        return await self._admin_asset(request, "admin.js", "application/javascript")
 
     async def preflight(self, request):
         if not request.secure:

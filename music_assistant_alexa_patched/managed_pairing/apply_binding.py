@@ -28,7 +28,7 @@ def install(target):
     destination = target / "managed_pairing"
     destination.mkdir(exist_ok=False)
     (destination / "__init__.py").write_text("")
-    for name in ("pairing.py", "grant_store.py", "http_adapter.py", "ma_binding.py"):
+    for name in ("pairing.py", "grant_store.py", "http_adapter.py", "ma_binding.py", "admin.html", "admin.js"):
         shutil.copyfile(Path(__file__).with_name(name), destination / name)
     (target / "controller.py").write_text(result)
 

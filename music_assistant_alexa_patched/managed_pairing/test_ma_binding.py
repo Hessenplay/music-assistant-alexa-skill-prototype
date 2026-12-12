@@ -41,7 +41,7 @@ class BindingTests(unittest.IsolatedAsyncioTestCase):
             mass = Mass()
             mass.storage_path = tmp
             routes = {path.rsplit("/", 1)[-1]: handler for _, path, handler in make_routes(Mock(mass=mass))}
-            self.assertEqual(set(routes), {"start", "approve", "poll", "status", "revoke"})
+            self.assertEqual(set(routes), {"start", "approve", "poll", "status", "revoke", "admin", "admin.js"})
             pending = json.loads((await routes["start"](req({}))).text)
             data = {"user_code": pending["user_code"], "confirm_scope": SCOPE}
             self.assertEqual((await routes["approve"](req(data))).status, 403)
