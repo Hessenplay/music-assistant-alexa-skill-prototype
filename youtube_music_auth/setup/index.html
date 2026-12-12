@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube Music Auth Manager</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#141719;color:#eee;margin:0;padding:24px}
+main{max-width:760px;margin:auto}section{border:1px solid #444;border-radius:12px;padding:20px;margin:16px 0}
+h1{font-size:26px}h2{font-size:19px;margin:0 0 12px}a{color:#8ac9ff}button{padding:10px 16px;cursor:pointer}
+small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
+</style>
+<main>
+<h1>YouTube Music Auth Manager</h1>
+<p>Einrichtung im geschützten, persistenten Browser.</p>
+<section><h2>1. Music Assistant finden</h2>
+<p id="status" role="status">Noch nicht geprüft.</p>
+<ul id="servers"></ul>
+<button id="refresh" type="button">Server suchen</button>
+<p><small>Die Erkennung prüft nur öffentliche Serverinformationen. Für die Anmeldung den vertrauenswürdigen HTTPS-Zugang zu Music Assistant verwenden.</small></p>
+</section>
+<section><h2>2. Google-Konto verbinden</h2>
+<p>Die Anmeldung erfolgt auf der Originalseite. Bestehende Browsersitzungen bleiben erhalten.</p>
+<a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Music öffnen</a>
+</section>
+<section><h2>3. Music Assistant einrichten</h2>
+<p>Die automatische Verbindung und Sitzungspflege sind noch nicht freigegeben. Keine Google-Zugangsdaten auf dieser Seite eingeben.</p>
+<a href="https://www.music-assistant.io/music-providers/youtube-music/" target="_blank" rel="noopener noreferrer">Offizielle Provider-Anleitung</a>
+</section>
+</main><script src="/setup.js"></script>
+</html>
