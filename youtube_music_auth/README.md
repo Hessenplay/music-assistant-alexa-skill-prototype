@@ -84,3 +84,7 @@ State model: starting, MA unreachable, PO unreachable, MA authorization/configur
 - Verify live browser access, restart and playback independently before enabling watchdog or auto-start.
 
 The alpha is not the final seamless login solution. Existing Google login does not itself authorize Music Assistant.
+
+## 0.3.0-alpha.2
+
+Adds bounded in-memory status transition history, snapshot isolation, freshness detection and state-specific recovery guidance. The service retries read-only checks each cycle. No automatic provider restart or Google reauthentication. Events are reset on app restart; no sensitive data or authentication material is included.
