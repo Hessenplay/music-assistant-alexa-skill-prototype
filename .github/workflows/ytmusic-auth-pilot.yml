@@ -9,6 +9,7 @@ on:
     branches:
       - feature/youtube-music-auth-manager
       - fix/ytmusic-ingress-prefix
+      - fix/ytmusic-browser-audio
       - feature/ytmusic-integrated-setup
       - feature/managed-music-auth
       - feature/ma-connection-wizard
