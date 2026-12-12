@@ -58,6 +58,17 @@ for port in 5801 5802 5900; do
   code=$(request 172.30.32.3 "$port" || true)
   test "$code" = 000
 done
+# Wait for the virtual audio sink. No physical host audio or microphone access.
+audio_ready=0
+for i in $(seq 1 30); do
+  if docker logs "$app" 2>&1 | grep -F 'PulseAudio server connection established' >/dev/null; then
+    audio_ready=1; break
+  fi
+  sleep 1
+done
+test "$audio_ready" = 1
+docker exec "$app" sh -ec 'test "$WEB_AUDIO" = 1; test "$WEB_MICROPHONE" = 0'
+echo "Audio recorder connected to PulseAudio; microphone disabled."
 # The ingress and loopback setup services start independently.
 setup_ready=0
 for i in $(seq 1 30); do
