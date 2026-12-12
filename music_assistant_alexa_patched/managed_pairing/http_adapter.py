@@ -66,7 +66,7 @@ class PairingHTTP:
             data = await request.json()
             if not isinstance(data, dict) or set(data) != keys:
                 return response({"state": "invalid_request"}, 400)
-            result = await asyncio.to_thread(operation, data)
+            result = await operation(data) if asyncio.iscoroutinefunction(operation) else await asyncio.to_thread(operation, data)
         except (ValueError, TypeError):
             return response({"state": "invalid_request"}, 400)
         except Exception:
@@ -92,10 +92,13 @@ class PairingHTTP:
     async def status(self, request):
         # The scoped capability is not an MA bearer token. No use in generic APIs.
         capability = request.headers.get("X-Managed-Capability", "")
-        def status(_):
-            if not self.registry.allows(capability, SCOPE):
+        async def status(_):
+            if not await asyncio.to_thread(self.registry.allows, capability, SCOPE):
                 return {"state": "unauthorized"}
-            return self.registry.status(capability, self.snapshot())
+            # Capture MA-owned provider state on its event loop. Only the redacted
+            # snapshot crosses into the worker for the second revocation check.
+            snapshot = self.snapshot()
+            return await asyncio.to_thread(self.registry.status, capability, snapshot)
         return await self.dispatch(request, set(), status)
 
     async def revoke(self, request):
