@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 BASE = "https://ma-pairing:8095"
+DEVICE = "https://ma-pairing:8449"
 LOCAL = "http://127.0.0.1:5802"
 PREFIX = "/managed-music/v1"
 USERNAME = "ci-pairing-admin"
@@ -114,12 +115,21 @@ def connect():
     assert headers.get("Cache-Control") == "no-store"
     assert request(BASE + PREFIX + "/admin.js")[0] == 200
     assert request(BASE + PREFIX + "/admin?code=anything")[0] == 403
+    wait_for(lambda: request(DEVICE + PREFIX + "/status", {})[0] == 401, "Dedicated TLS listener unavailable")
+    for path in ("/info", "/auth/login", "/api", PREFIX + "/admin", PREFIX + "/approve", PREFIX + "/revoke"):
+        assert request(DEVICE + path, {})[0] in (404, 405), "Unexpected device listener route"
+    try:
+        request(DEVICE + PREFIX + "/status", {}, trusted=False)
+    except urllib.error.URLError as e:
+        assert isinstance(e.reason, ssl.SSLCertVerificationError)
+    else:
+        raise AssertionError("Dedicated listener accepted untrusted TLS")
     setup = data(BASE + "/setup", {"username": USERNAME, "password": PASSWORD})
     assert setup.get("success") is True
     assert data(BASE + "/auth/logout", {}, {"Authorization": "Bearer " + setup["token"]})["success"]
     admin = login()
     try:
-        pending = local("start", {"origin": BASE})
+        pending = local("start", {"origin": DEVICE})
         assert pending["state"] == "pending" and pending["scope"] == "ytmusic.status.read"
         payload = {"user_code": pending["user_code"], "confirm_scope": "ytmusic.status.read"}
         assert request(BASE + PREFIX + "/approve", payload)[0] == 403
@@ -140,6 +150,7 @@ def restart():
     ready()
     s = health("not_loaded")
     assert s["pairing"]["state"] == "connected"
+    assert s["pairing"]["origin"] == DEVICE
     p = Path("/data/managed_pairing/grant.json")
     assert p.stat().st_mode & 0o777 == 0o600
     # Only synthetic CI grant; never print its contents.
@@ -161,4 +172,15 @@ def revoke():
         assert data(BASE + "/auth/logout", {}, admin)["success"]
     print("Remote revocation detected; local grant cleared.")
 
-{"connect": connect, "restart": restart, "revoke": revoke}[sys.argv[1]]()
+def coexist():
+    wait_for(lambda: request("http://ma-pairing:8095/info")[0] == 200,
+             "Native HTTP server unavailable", 150)
+    assert request("http://ma-pairing:8095" + PREFIX + "/start", {})[0] == 403
+    wait_for(lambda: request(DEVICE + PREFIX + "/status", {})[0] == 401,
+             "Separate verified TLS endpoint unavailable")
+    pending = local("start", {"origin": DEVICE})
+    assert pending["state"] == "pending"
+    assert local("disconnect", {}) == {"state":"not_connected"}
+    print("Native HTTP unchanged; separate certificate-validated device TLS passed.", flush=True)
+
+{"connect": connect, "restart": restart, "revoke": revoke, "coexist": coexist}[sys.argv[1]]()
