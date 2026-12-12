@@ -33,6 +33,17 @@ class DiscoveryTests(unittest.TestCase):
             build.return_value.open.side_effect = OSError("offline")
             self.assertIsNone(server.probe("http://homeassistant:8095"))
 
+    def test_po_health(self):
+        with patch.object(server.urllib.request, "build_opener") as build:
+            res = build.return_value.open.return_value.__enter__.return_value
+            res.status = 200
+            self.assertTrue(server.po_health()["reachable"])
+            build.return_value.open.assert_called_once_with(server.PO_SERVER + "/ping", timeout=2)
+            res.status = 503
+            self.assertFalse(server.po_health()["reachable"])
+            build.return_value.open.side_effect = OSError("offline")
+            self.assertFalse(server.po_health()["reachable"])
+
     def test_discovery_fixed_addresses(self):
         with patch.object(server, "probe", side_effect=lambda addr: {"address": addr} if addr == server.CANDIDATES[0] else None):
             self.assertEqual(server.discover(), [{"address": server.CANDIDATES[0]}])
