@@ -41,12 +41,14 @@ class IngressTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await approve(req(payload))).status, 403)
             middleware.get_authenticated_user.assert_not_called()
             middleware.is_request_from_ingress_proxy.return_value = True
-            for bad in ({}, {**headers,"Origin":"http://ha.example"},
+            for bad in ({}, {**headers,"Origin":"null"}, {**headers,"Origin":"http://ha.example"},
                         {**headers,"Origin":"https://evil.example"},
                         {**headers,"Sec-Fetch-Site":"cross-site"},
                         {**headers,"Authorization":"Bearer synthetic"},
                         {**headers,"X-Remote-User-ID":""}):
                 self.assertEqual((await approve(req(payload,bad))).status,403)
+            self.assertEqual(json.loads((await approve(req(payload,{**headers,"Origin":"null"}))).text)["reason"],"origin_mismatch")
+            self.assertEqual(json.loads((await approve(req(payload,{**headers,"Sec-Fetch-Site":"cross-site"}))).text)["reason"],"fetch_site")
             self.assertEqual((await approve(req(payload,query="code=x"))).status,400)
             self.assertEqual((await start(req())).status,403)
             roles.get_ha_user_role.return_value = "user"
@@ -67,7 +69,11 @@ class IngressTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(page.status,200)
             self.assertIn(b'./admin.js',page.body)
             self.assertNotIn(b'type="password"',page.body)
-            self.assertEqual((await routes[ingress+"/admin.js"](req())).status,200)
+            script = await routes[ingress+"/admin.js"](req())
+            self.assertEqual(script.status,200)
+            self.assertIn(b'referrerPolicy:"origin"',script.body)
+            self.assertIn(b'mode:"same-origin"',script.body)
+            self.assertEqual(page.headers['Referrer-Policy'],'no-referrer')
             self.assertEqual((await approve(req(payload))).status,200)
             roles.get_ha_user_role.assert_awaited_with(mass,"synthetic")
             registry = start.__self__.registry
