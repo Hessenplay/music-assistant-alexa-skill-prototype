@@ -6,6 +6,15 @@ const poAddress = document.getElementById("po-address");
 const managed = document.getElementById("managed-status");
 const checked = document.getElementById("checked-at");
 const provider = document.getElementById("provider-status");
+const pilotNext = document.getElementById("pilot-next");
+function pilotInstruction(s) {
+  if (s.stale || !s.checked_at) return "Aktuelle Statusprüfung erforderlich.";
+  if (!s.po_token?.reachable) return "Zuerst PO Token Generator prüfen.";
+  if (s.state === "provider_setup_required") return "MA-Verbindung bereit. Jetzt YouTube Music in Music Assistant unter Einstellungen → Anbieter einrichten.";
+  if (s.state === "provider_loaded") return "Provider geladen. Jetzt einen Titel direkt in Music Assistant auf einem gewünschten Player testen; danach Alexa testen.";
+  if (s.state === "provider_degraded") return "Providerfehler in Music Assistant prüfen. Noch keinen Wiedergabeerfolg annehmen.";
+  return "Zuerst MA-Verbindung und Providerstatus prüfen.";
+}
 const states = {starting:"Initialisierung",ma_unreachable:"Music Assistant nicht erreichbar",po_unreachable:"PO Token Generator nicht erreichbar",ma_authorization_required:"MA-Autorisierung erforderlich",ma_configuration_invalid:"MA-Konfiguration ungültig",provider_setup_required:"Provider nicht geladen",provider_loaded:"Provider geladen – Wiedergabe nicht verifiziert",provider_degraded:"Provider eingeschränkt",provider_status_unknown:"Provider-Status unbekannt",check_failed:"Prüfung fehlgeschlagen"};
 const providerStates = {not_configured:"Nicht verbunden",invalid_configuration:"Konfiguration ungültig",authorization_required:"MA-Zugang abgelehnt",not_loaded:"Kein sichtbarer YouTube-Music-Provider geladen",loaded:"Geladen",degraded:"Eingeschränkt",unreachable:"API nicht erreichbar",invalid_response:"Ungültige API-Antwort",unknown:"Unbekannt"};
 const recovery = document.getElementById("recovery-action");
@@ -146,6 +155,7 @@ async function update() {
     }
     checked.textContent = result.checked_at ? "Letzte Prüfung: " + new Date(result.checked_at).toLocaleString() : "";
     provider.textContent = providerStates[result.provider.state] || "Unbekannt";
+    pilotNext.textContent = pilotInstruction(result);
     statusNode.textContent = result.servers.length
       ? "Music Assistant gefunden."
       : "Kein Server an den Standardadressen gefunden.";
@@ -167,6 +177,7 @@ async function update() {
     poStatus.textContent = "Status unbekannt.";
     managed.textContent = "Status nicht verfügbar";
     provider.textContent = "Unbekannt";
+    pilotNext.textContent = "Statusprüfung nicht verfügbar.";
     checked.textContent = ""
   } finally {
     refresh.disabled = false;
