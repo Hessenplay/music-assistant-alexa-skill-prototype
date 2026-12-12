@@ -16,4 +16,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 -m pip install 'aiohttp==3.13.3'
       - run: python3 -m unittest discover -s music_assistant_alexa_patched/managed_pairing -v
