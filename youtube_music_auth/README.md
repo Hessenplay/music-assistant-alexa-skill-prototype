@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.1.4
+# YouTube Music Auth Manager – pilot 0.2.0-alpha.1
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
 
@@ -57,3 +57,7 @@ Fix nginx startup under the unprivileged service account by using writable runti
 ## 0.1.4
 
 Rewrite upstream root-relative webauth redirects to the trusted Home Assistant ingress prefix and scope browser-auth cookies to that app path. Require Home Assistant 2026.12.0 for trusted X-Forwarded-Prefix handling. Runtime CI checks both modern and legacy prefix headers. No changes to the authentication requirement or Supervisor-only ACL.
+
+## 0.2.0-alpha.1 — integrated setup
+
+The dedicated browser opens a local, read-only setup screen with automatic Music Assistant discovery. Only fixed standard service origins are probed via unauthenticated GET /info. No credentials, account/session data, provider configuration or server identifiers are returned. The HTTP setup service listens on loopback only; the existing authenticated Ingress and browser profile are unchanged. Firefox policies disable browser account sync, password saving and telemetry. This is a partial alpha, not yet seamless provider provisioning or automatic session renewal. The signed third-party extension was identified on Mozilla but its package could not be downloaded for review. Do not silently deploy it into an already authenticated browser. No extension is bundled in this alpha. Do not use any unofficial credential capture code.
