@@ -24,7 +24,9 @@ const pairDisconnect = document.getElementById("pair-disconnect");
 const pairStatus = document.getElementById("pair-status");
 const pairCode = document.getElementById("pair-code");
 const pairAdmin = document.getElementById("pair-admin");
+let configuredDeviceOrigin = null;
 function approvalURL(value) {
+  if (configuredDeviceOrigin) return null;
   if (!["pending","connected","expired"].includes(value.state) || !value.origin) return null;
   try {
     const url = new URL(value.origin);
@@ -46,6 +48,11 @@ function renderPairing(value) {
   pairPoll.disabled = pairBusy || value.state !== "pending";
   pairDisconnect.disabled = pairBusy || !active;
   pairAdmin.disabled = !approvalURL(value);
+  if (configuredDeviceOrigin) {
+    pairOrigin.value = configuredDeviceOrigin;
+    pairOrigin.disabled = true;
+    if (value.state === "pending") pairStatus.textContent += " – Freigabe über Music Assistant in Home Assistant öffnen";
+  }
 }
 async function pairAction(action, body) {
   if (pairBusy) return;
@@ -127,6 +134,7 @@ async function update() {
     const response = await fetch("/status", {cache: "no-store", credentials: "omit"});
     if (!response.ok) throw new Error("status");
     const result = await response.json();
+    configuredDeviceOrigin = result.pairing_configured_origin || null;
     if (!pairBusy && result.pairing) renderPairing(result.pairing);
     managed.textContent = result.stale ? "Statusdaten veraltet – Dienst prüfen" : (states[result.state] || "Unbekannt");
     recovery.textContent = result.stale ? "Keine aktuelle Statusprüfung verfügbar." : (actions[result.next_action] || "Status prüfen");
