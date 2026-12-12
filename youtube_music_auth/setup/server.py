@@ -5,6 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.request
 
+if __name__ == '__main__':
+    from manager import HealthManager
+
 ROOT = Path(__file__).parent
 ORIGIN = "127.0.0.1:5802"
 CANDIDATES = ("http://homeassistant:8095", "http://172.30.32.1:8095",
@@ -63,9 +66,7 @@ class Handler(BaseHTTPRequestHandler):
             data = (ROOT / "setup.js").read_bytes()
             kind = "text/javascript; charset=utf-8"
         elif self.path == "/status":
-            data = json.dumps({"servers": discover(),
-                               "po_token": po_health(),
-                               "authorization": "provider_cookie_required"}).encode()
+            data = json.dumps(self.server.manager.status()).encode()
             kind = "application/json"
         else:
             self.send_error(404)
@@ -82,4 +83,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", 5802), Handler).serve_forever()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 5802), Handler)
+    httpd.manager = HealthManager(discover, po_health)
+    httpd.manager.start()
+    try:
+        httpd.serve_forever()
+    finally:
+        httpd.manager.stop()
+        httpd.server_close()
