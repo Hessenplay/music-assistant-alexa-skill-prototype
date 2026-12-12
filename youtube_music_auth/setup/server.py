@@ -4,6 +4,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.request
+from urllib.parse import urlsplit
 
 if __name__ == '__main__':
     from manager import HealthManager
@@ -19,6 +20,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
+def https_origin(value):
+    if not isinstance(value, str) or not value or any(ord(c) < 33 for c in value) or '\\' in value:
+        return None
+    try:
+        url = urlsplit(value)
+        if url.scheme != 'https' or not url.hostname or url.username or url.password or url.path not in ('', '/') or url.query or url.fragment:
+            return None
+        url.port
+        return url.geturl().rstrip('/')
+    except ValueError:
+        return None
+
+
 def probe(origin):
     try:
         # No proxy, redirects, authorization headers or cookies.
@@ -32,9 +46,10 @@ def probe(origin):
             return None
         info = json.loads(raw)
         version = info.get("server_version")
-        if not info.get("server_id") or not isinstance(version, str):
+        if not isinstance(info.get("server_id"), str) or not info["server_id"] or not isinstance(version, str):
             return None
-        return {"address": origin, "version": version[:80]}
+        return {"address": origin, "version": version[:80], "_server_id": info["server_id"],
+                "reported_https": https_origin(info.get("external_url")) or https_origin(info.get("base_url"))}
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -49,7 +64,24 @@ def po_health():
 
 def discover():
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CANDIDATES)) as pool:
-        return [r for r in pool.map(probe, CANDIDATES) if r is not None]
+        results = [r for r in pool.map(probe, CANDIDATES) if r is not None]
+    return group_servers(results)
+
+
+def group_servers(results):
+    """Deduplicate by server identity internally; never publish server IDs."""
+    groups = {}
+    for result in results:
+        key = result["_server_id"]
+        if key not in groups:
+            groups[key] = {"address": result["address"], "version": result["version"],
+                           "addresses": [], "reported_https": result["reported_https"]}
+        group = groups[key]
+        if group["reported_https"] != result["reported_https"]:
+            group["reported_https"] = None  # conflicting advertisements fail closed
+        if result["address"] not in group["addresses"]:
+            group["addresses"].append(result["address"])
+    return list(groups.values())
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
