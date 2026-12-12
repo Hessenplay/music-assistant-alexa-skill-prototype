@@ -45,9 +45,10 @@ class Grant:
 
 
 class PairingRegistry:
-    """Bounded, in-memory state. Restart invalidates all pairing grants."""
-    def __init__(self, clock=time.monotonic):
+    """Bounded pending state; optional durable grant store."""
+    def __init__(self, clock=time.monotonic, store=None):
         self.clock = clock
+        self.store = store
         self.lock = threading.RLock()
         self.pending = {}
         self.grants = {}
@@ -118,11 +119,15 @@ class PairingRegistry:
             pending.next_poll = now + POLL_INTERVAL
             if not pending.approved:
                 return {"state": "pending"}
-            if len(self.grants) >= MAX_GRANTS:
+            if self.store is None and len(self.grants) >= MAX_GRANTS:
                 return {"state": "capacity_reached"}
             capability = secrets.token_urlsafe(32)
             grant_id = secrets.token_hex(16)
-            self.grants[digest(capability)] = Grant(grant_id, now + GRANT_TTL)
+            if self.store is not None:
+                if not self.store.issue(capability, grant_id):
+                    return {"state": "capacity_reached"}
+            else:
+                self.grants[digest(capability)] = Grant(grant_id, now + GRANT_TTL)
             del self.pending[key]  # one-time redemption, including concurrent callers
             return {"state": "connected", "capability": capability, "grant_id": grant_id,
                     "scope": SCOPE, "expires_in": GRANT_TTL}
@@ -132,12 +137,17 @@ class PairingRegistry:
             return False
         with self.lock:
             self._prune(self.clock())
+            if self.store is not None:
+                return self.store.allows(capability, scope)
             return digest(capability) in self.grants
 
     def revoke(self, grant_id, *, administrator):
         if administrator is not True:
             return {"state": "forbidden"}
         with self.lock:
+            if self.store is not None:
+                self.store.revoke(grant_id)
+                return {"state": "revoked"}
             for key, grant in list(self.grants.items()):
                 if grant.grant_id == grant_id:
                     del self.grants[key]
