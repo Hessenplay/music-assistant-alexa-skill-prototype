@@ -50,10 +50,12 @@ legacy=$(docker run --rm --network "$network" --ip 172.30.32.2 curlimages/curl:8
   -H "X-Ingress-Path: $prefix" http://172.30.32.4:5800/ | tr -d '\r')
 printf '%s\n' "$legacy" | grep -qiE "^Location: ${prefix}/login/$" || { echo "Unexpected legacy redirect:"; printf '%s\n' "$legacy"; exit 1; }
 test "$(request 172.30.32.3 5800)" = 403
-for port in 5801 5900; do
+for port in 5801 5802 5900; do
   code=$(request 172.30.32.3 "$port" || true)
   test "$code" = 000
 done
+docker exec "$app" python3 -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:5802/", timeout=5); assert r.status==200 and b"YouTube Music Auth Manager" in r.read()'
+docker exec "$app" python3 -c 'import urllib.request, urllib.error; req=urllib.request.Request("http://127.0.0.1:5802/", headers={"Host":"unexpected.invalid"}); exec("try:\n urllib.request.urlopen(req, timeout=5)\nexcept urllib.error.HTTPError as e:\n assert e.code == 403\nelse:\n raise AssertionError(\"Unexpected Host accepted\")")'
 docker exec "$app" sh -ec 'test "$(readlink /config/profile)" = /data/profile; test "$(stat -c %a /data/profile)" = 700; touch /data/profile/ci-marker'
 docker rm -f "$app"
 start
