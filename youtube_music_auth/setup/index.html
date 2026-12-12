@@ -6,7 +6,7 @@
 <style>
 body{font:16px system-ui,sans-serif;background:#141719;color:#eee;margin:0;padding:24px}
 main{max-width:760px;margin:auto}section{border:1px solid #444;border-radius:12px;padding:20px;margin:16px 0}
-h1{font-size:26px}h2{font-size:19px;margin:0 0 12px}a{color:#8ac9ff}button{padding:10px 16px;cursor:pointer}
+input{padding:10px;width:min(95%,440px);box-sizing:border-box}h1{font-size:26px}h2{font-size:19px;margin:0 0 12px}a{color:#8ac9ff}button{padding:10px 16px;cursor:pointer}
 small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 </style>
 <main>
@@ -28,7 +28,15 @@ small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 <select id="ma-server" disabled></select>
 <p id="ma-origin"></p>
 <button id="open-ma" type="button" disabled>Music Assistant öffnen</button>
-<p><small>Öffnet ausschließlich die angezeigte HTTPS-Adresse nach deiner Bestätigung. Anmeldung auf der originalen Music-Assistant-Oberfläche. Der automatische Rückkanal ist noch nicht verfügbar; der Statuszugriff wird weiterhin separat über die App-Konfiguration autorisiert.</small></p>
+<p><small>Nur bekannte HTTPS-Adressen verwenden. Der Pairing-Server muss den experimentellen MA-Patch unterstützen.</small></p>
+<label for="pair-origin">Vertrauenswürdiger HTTPS-Ursprung von Music Assistant</label>
+<p><input id="pair-origin" type="url" autocomplete="off" placeholder="https://music.example.org"></p>
+<button id="pair-start" type="button">Pairing starten</button>
+<button id="pair-poll" type="button" disabled>Freigabe prüfen</button>
+<button id="pair-disconnect" type="button" disabled>Lokal trennen</button>
+<p id="pair-status" role="status">Nicht verbunden.</p>
+<p id="pair-code"></p>
+<p><small>Bestätigungscode nur in Music Assistant freigeben. Die Verbindung erlaubt ausschließlich das Lesen des YouTube-Music-Providerstatus. Lokales Trennen löscht die lokale Berechtigung; ein serverseitiger Widerruf ist separat erforderlich.</small></p>
 </section>
 <section><h2>Provider-Status</h2>
 <p id="provider-status" role="status">Noch nicht geprüft.</p>
