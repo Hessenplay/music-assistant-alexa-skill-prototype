@@ -13,10 +13,18 @@ small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 <h1>YouTube Music Auth Manager</h1>
 <p>Einrichtung im geschützten, persistenten Browser.</p>
 <section><h2>1. Music Assistant finden</h2>
+<p id="managed-status" role="status">Initialisierung …</p>
+<p id="checked-at"></p>
+<p id="recovery-action" role="status"></p>
+<details><summary>Letzte Statuswechsel</summary><ul id="health-events"></ul></details>
 <p id="status" role="status">Noch nicht geprüft.</p>
 <ul id="servers"></ul>
-<button id="refresh" type="button">Server suchen</button>
+<button id="refresh" type="button">Status aktualisieren</button>
 <p><small>Die Erkennung prüft nur öffentliche Serverinformationen. Für die Anmeldung den vertrauenswürdigen HTTPS-Zugang zu Music Assistant verwenden.</small></p>
+</section>
+<section><h2>Provider-Status</h2>
+<p id="provider-status" role="status">Noch nicht geprüft.</p>
+<p><small>Optional: MA_STATUS_URL (vertrauenswürdiger HTTPS-Ursprung) und MA_STATUS_TOKEN (Music-Assistant-Zugang mit providers:read) in der HA-App-Konfiguration hinterlegen. Ein geladener Provider ist kein Nachweis funktionierender Wiedergabe.</small></p>
 </section>
 <section><h2>2. Wiedergabe vorbereiten</h2>
 <p id="po-status" role="status">Noch nicht geprüft.</p>

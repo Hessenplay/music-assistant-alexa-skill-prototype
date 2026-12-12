@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.2.0-alpha.2
+# YouTube Music Auth Manager – pilot 0.3.0-alpha.1
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It uses an isolated Firefox session and a local setup dashboard. Browser extensions are not a required dependency.
 
@@ -67,3 +67,24 @@ The dedicated browser opens a local, read-only setup screen with automatic Music
 The exact upstream Music Assistant 2.10.15 setup flow requires username, cookie (SECURE_STRING), and po_token_server_url. Its supported setup flow has no OAuth or browser-session handoff. The provider tests PO availability with GET /ping; the local setup screen now checks the installed HA PO app at its fixed service address using the same read-only endpoint. This is a deployment-specific default, not universal discovery. No cookie interception or extraction is implemented. Full automatic authorization remains blocked on a supported authorization mechanism; do not claim unattended reauthentication.
 
 Source: https://github.com/music-assistant/server/blob/2.10.15/music_assistant/providers/ytmusic/setup_flow.py
+
+
+## 0.3.0-alpha.1 — managed service
+
+Architecture: preserve the isolated browser and existing ingress, with a separate loopback-only health service. Background monitoring runs every 60 seconds and publishes a redacted cached snapshot to the local UI. Network discovery and PO health are unauthenticated. The optional MA adapter reads only the existing `providers` API (requires the PROVIDERS_READ permission). Configure the intended HTTPS origin and a Music Assistant API token in the protected HA options, not a Google token. Do not send a token to any automatically discovered address; no HTTP fallback, certificate bypass, redirect or environment proxy is allowed. The token is optional; the default deployment performs only unauthenticated health checks.
+
+State model: starting, MA unreachable, PO unreachable, MA authorization/configuration required, provider setup required, loaded, degraded, unknown or check failed. A loaded provider does not prove a valid Google session or successful playback. No provider write or automatic retry/reload, no browser profile inspection and no credential interception. No new published ports. Browser profile remains at its existing path.
+
+### Next gates
+
+- Validate API permission and status semantics against actual MA instance.
+- Verify supported provider setup/reauthorization mechanism; no automatic Google session handoff is available yet.
+- Implement notifications and explicit user-authorized recovery once the provider health contract is validated.
+- Only consider a provider patch when necessary; keep the existing Alexa patch untouched.
+- Verify live browser access, restart and playback independently before enabling watchdog or auto-start.
+
+The alpha is not the final seamless login solution. Existing Google login does not itself authorize Music Assistant.
+
+## 0.3.0-alpha.2
+
+Adds bounded in-memory status transition history, snapshot isolation, freshness detection and state-specific recovery guidance. The service retries read-only checks each cycle. No automatic provider restart or Google reauthentication. Events are reset on app restart; no sensitive data or authentication material is included.
