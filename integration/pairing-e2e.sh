@@ -33,7 +33,15 @@ openssl verify -x509_strict -purpose sslserver -verify_hostname ma-pairing -CAfi
 chmod 644 "$tmp/tls/ca.crt"
 # Seed only a new temporary MA instance. The internal Docker network has no\n# default multicast route; native discovery all mode uses explicit interface IPs.
 printf '%s\n' '{"core":{"discovery":{"domain":"discovery","values":{"zeroconf_interfaces":"all","upnp_network_scan":false}},"webserver":{"domain":"webserver","values":{"bind_ip":"0.0.0.0","bind_port":8095,"enable_ssl":true,"ssl_certificate":"/data/server.crt","ssl_private_key":"/data/server.key"}}}}' > "$tmp/ma/settings.json"
-printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-browser-only-ci"}' > "$tmp/client/options.json"
+python3 - "$tmp/tls/ca.crt" "$tmp/client/options.json" <<'PY'
+import json, sys
+from pathlib import Path
+Path(sys.argv[2]).write_text(json.dumps({
+    "WEB_AUTHENTICATION_PASSWORD": "synthetic-browser-only-ci",
+    "MA_PAIRING_ORIGIN": "https://ma-pairing:8449",
+    "MA_PAIRING_CA": Path(sys.argv[1]).read_text(),
+}))
+PY
 chmod 600 "$tmp/client/options.json"
 docker network create --internal --subnet 172.30.32.0/24 "$net"
 start_ma() {
@@ -45,7 +53,7 @@ start_ma() {
 }
 start_client() {
   docker run -d --name "$client" --network "$net" --ip 172.30.32.4 \
-    -e FF_OPEN_URL=about:blank -e SSL_CERT_FILE=/test-ca/ca.crt \
+    -e FF_OPEN_URL=about:blank \
     -v "$tmp/tls:/test-ca:ro" -v "$tmp/client:/data" ytmusic-auth-pilot:ci
 }
 phase() {
