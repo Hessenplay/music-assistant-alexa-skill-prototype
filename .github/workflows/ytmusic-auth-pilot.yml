@@ -32,6 +32,7 @@ jobs:
       - name: Offline startup validation
         run: |
           command -v jq
+          node --check youtube_music_auth/setup/setup.js
           sh -n youtube_music_auth/rootfs/usr/local/bin/ytmusic-entrypoint
           sh -n youtube_music_auth/rootfs/etc/cont-init.d/89-ytmusic-profile.sh
           python3 -m unittest discover -s youtube_music_auth/tests -v

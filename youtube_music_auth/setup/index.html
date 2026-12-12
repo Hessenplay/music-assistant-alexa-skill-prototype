@@ -32,11 +32,12 @@ small{color:#bbb}li{margin:8px 0}p{line-height:1.55}
 <label for="pair-origin">Vertrauenswürdiger HTTPS-Ursprung von Music Assistant</label>
 <p><input id="pair-origin" type="url" autocomplete="off" placeholder="https://music.example.org"></p>
 <button id="pair-start" type="button">Pairing starten</button>
+<button id="pair-admin" type="button" disabled>MA-Freigabe öffnen</button>
 <button id="pair-poll" type="button" disabled>Freigabe prüfen</button>
 <button id="pair-disconnect" type="button" disabled>Lokal trennen</button>
 <p id="pair-status" role="status">Nicht verbunden.</p>
 <p id="pair-code"></p>
-<p><small>Bestätigungscode nur in Music Assistant freigeben. Die Verbindung erlaubt ausschließlich das Lesen des YouTube-Music-Providerstatus. Lokales Trennen löscht die lokale Berechtigung; ein serverseitiger Widerruf ist separat erforderlich.</small></p>
+<p><small>Bestätigungscode auf der MA-Freigabeseite eingeben. Für den Widerruf dort die Berechtigungs-ID verwenden. Die Verbindung erlaubt ausschließlich das Lesen des YouTube-Music-Providerstatus. Lokales Trennen löscht die lokale Berechtigung; ein serverseitiger Widerruf ist separat erforderlich.</small></p>
 </section>
 <section><h2>Provider-Status</h2>
 <p id="provider-status" role="status">Noch nicht geprüft.</p>

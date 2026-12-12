@@ -23,6 +23,15 @@ const pairPoll = document.getElementById("pair-poll");
 const pairDisconnect = document.getElementById("pair-disconnect");
 const pairStatus = document.getElementById("pair-status");
 const pairCode = document.getElementById("pair-code");
+const pairAdmin = document.getElementById("pair-admin");
+function approvalURL(value) {
+  if (!["pending","connected","expired"].includes(value.state) || !value.origin) return null;
+  try {
+    const url = new URL(value.origin);
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin + "/managed-music/v1/admin";
+  } catch { return null; }
+}
 let pairBusy = false;
 let pairing = {state:"not_connected"};
 const pairStates = {not_connected:"Nicht verbunden",pending:"Administratorfreigabe erforderlich",connected:"Statuszugriff verbunden",expired:"Berechtigung abgelaufen",invalid_configuration:"Gültigen, bekannten HTTPS-Ursprung eingeben",pairing_not_supported:"Server unterstützt Pairing noch nicht",unreachable:"Pairing-Schnittstelle nicht erreichbar",invalid_response:"Ungültige Serverantwort",authorization_required:"Freigabe erforderlich",invalid_or_expired:"Code ungültig oder abgelaufen",disconnect_first:"Zuerst bestehende Verbindung trennen",slow_down:"Zu viele Anfragen"};
@@ -36,11 +45,13 @@ function renderPairing(value) {
   pairOrigin.disabled = pairBusy || active;
   pairPoll.disabled = pairBusy || value.state !== "pending";
   pairDisconnect.disabled = pairBusy || !active;
+  pairAdmin.disabled = !approvalURL(value);
 }
 async function pairAction(action, body) {
   if (pairBusy) return;
   pairBusy = true;
   renderPairing(pairing);
+  let failed = false;
   try {
     const response = await fetch("/pairing/" + action, {
       method:"POST", headers:{"Content-Type":"application/json","X-Managed-UI":"1"},
@@ -50,12 +61,19 @@ async function pairAction(action, body) {
     pairing = await response.json();
   } catch {
     // Preserve any pending/connected state so local disconnect is still available.
-    pairStatus.textContent = "Pairing-Anfrage fehlgeschlagen";
+    failed = true;
   } finally {
     pairBusy = false;
     renderPairing(pairing);
+    if (failed) pairStatus.textContent += " – Anfrage fehlgeschlagen";
   }
 }
+pairAdmin.addEventListener("click", () => {
+  const url = approvalURL(pairing);
+  if (url && window.confirm("Freigabe auf deinem bekannten Music-Assistant-Server " + pairing.origin + " öffnen?")) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+});
 pairStart.addEventListener("click", () => {
   const origin = pairOrigin.value.trim();
   if (window.confirm("Pairing ausschließlich mit deinem bekannten Music-Assistant-Server " + origin + " starten?")) pairAction("start", {origin});
