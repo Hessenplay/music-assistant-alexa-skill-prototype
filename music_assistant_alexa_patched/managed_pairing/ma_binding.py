@@ -34,6 +34,9 @@ def make_routes(controller):
     store = GrantStore(Path(controller.mass.storage_path) / "managed_pairing")
     adapter = PairingHTTP(PairingRegistry(store=store), administrator, snapshot)
     routes = adapter.routes()
+    if os.environ.get("MA_MANAGED_DEVICE_ENABLED") == "1":
+        from .device_listener import DeviceListener
+        controller._managed_device_listener = DeviceListener(adapter)
     if os.environ.get("MA_MANAGED_PAIRING_INGRESS_ENABLED") == "1":
         from .ingress_approval import IngressApproval
         from music_assistant.controllers.webserver.helpers.auth_providers import get_ha_user_role
