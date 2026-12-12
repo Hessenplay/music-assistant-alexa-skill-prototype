@@ -1,0 +1,8 @@
+{
+  "policies": {
+    "DisableFirefoxAccounts": true,
+    "PasswordManagerEnabled": false,
+    "OfferToSaveLogins": false,
+    "DisableTelemetry": true
+  }
+}
