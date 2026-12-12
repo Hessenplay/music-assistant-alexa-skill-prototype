@@ -20,11 +20,15 @@ jobs:
           python3 -m unittest discover -s youtube_music_auth/tests -v
           python3 -m py_compile integration/pairing_e2e.py
           bash -n integration/pairing-e2e.sh
+          bash -n integration/generate-device-tls.sh
+          python3 -m py_compile music_assistant_alexa_patched/managed_pairing_options.py
           node --check music_assistant_alexa_patched/managed_pairing/admin.js
           node --check music_assistant_alexa_patched/managed_pairing/ingress.js
           node --check youtube_music_auth/setup/setup.js
       - name: Build native MA pairing test image
         run: docker build -f integration/Dockerfile.ma-pairing -t ma-pairing:ci .
+      - name: Build production-shaped MA p3 image
+        run: docker build -t ma-p3-candidate:ci music_assistant_alexa_patched
       - name: Build auth manager image
         run: docker build -t ytmusic-auth-pilot:ci youtube_music_auth
       - name: Isolated native TLS integration
