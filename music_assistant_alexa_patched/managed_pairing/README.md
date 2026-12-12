@@ -21,3 +21,12 @@ Next integration gates:
 Offline tests: python -m unittest discover -s music_assistant_alexa_patched/managed_pairing -v
 
 Reference: https://github.com/music-assistant/server/blob/2.10.15/music_assistant/controllers/webserver/auth.py
+
+
+## Durable grants and transport adapter
+
+GrantStore uses a private directory (0700), SQLite file (0600), SHA-256 digests, a bounded grant count and wall-clock expiry. Previously issued grants survive restart until expiry or revocation; pending requests never survive restart. The 24-hour lifetime is intentionally a pilot default, not indefinite authorization.
+
+PairingHTTP is an experimental aiohttp adapter for direct HTTPS only. It rejects query strings, foreign browser origins, oversized requests and extra body fields. It does not trust forwarded TLS headers. Administrative approval and revocation depend on an injected trusted administrator-authentication callback. Synthetic tests exercise the callback; binding to the actual Music Assistant authentication context and an approval UI remains required. Do not register these routes on the live server until that binding and reverse-proxy behavior are reviewed. Its dedicated scoped capability is not accepted by the generic MA API. No Google account credentials are handled.
+
+The adapter requires a thread-safe redacted provider snapshot callback. Native MA integration must capture the snapshot on the server event loop, not traverse mutable provider state from a worker thread. Direct TLS is required for this prototype; HA ingress termination is not yet supported. Tests are synthetic, not a live-system authorization or playback test.
