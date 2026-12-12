@@ -1,4 +1,4 @@
-# YouTube Music Auth Manager – pilot 0.1.3
+# YouTube Music Auth Manager – pilot 0.1.4
 
 This app is an optional browser container, independent of the Alexa skill and Music Assistant server. It is not a custom cookie collector. It reuses Firefox and the existing signed YT Music Cookie for Music Assistant extension after administrator review and consent.
 
@@ -53,3 +53,7 @@ YTA-05: security and playback regression tests.
 ## 0.1.3
 
 Fix nginx startup under the unprivileged service account by using writable runtime log paths; keep the ingress ACL and loopback backend unchanged.
+
+## 0.1.4
+
+Rewrite upstream root-relative webauth redirects to the trusted Home Assistant ingress prefix and scope browser-auth cookies to that app path. Require Home Assistant 2026.12.0 for trusted X-Forwarded-Prefix handling. Runtime CI checks both modern and legacy prefix headers. No changes to the authentication requirement or Supervisor-only ACL.
