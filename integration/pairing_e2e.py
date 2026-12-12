@@ -106,7 +106,12 @@ def connect():
     # Check the real app option reader and scope; no global trust injection.
     sys.path.insert(0, "/opt/ytmusic/setup")
     from pairing_trust import load_trust, context_for
-    trust = load_trust()
+    trust_path = Path("/data/managed_pairing/trust.json")
+    assert trust_path.stat().st_mode & 0o777 == 0o600
+    assert trust_path.stat().st_uid == 1000
+    assert set(json.loads(trust_path.read_text())) == {"MA_PAIRING_ORIGIN", "MA_PAIRING_CA"}
+    assert local()["pairing_configured_origin"] == DEVICE
+    trust = load_trust(trust_path)
     assert trust[0] == DEVICE
     assert context_for(DEVICE, trust).check_hostname
     assert context_for(DEVICE, trust).verify_mode == ssl.CERT_REQUIRED
