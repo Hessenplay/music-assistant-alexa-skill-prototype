@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Real MA image + actual auth-manager image, no production account or HA mount.
+set -euo pipefail
+tmp=$(mktemp -d)
+net=managed-pairing-e2e
+ma=ma-pairing
+client=manager-pairing
+cleanup() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    # Only ephemeral synthetic instance logs. Never print state databases or request bodies.
+    docker logs --tail 100 "$ma" 2>&1 || true
+    docker logs --tail 100 "$client" 2>&1 || true
+  fi
+  docker rm -f "$client" "$ma" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+  sudo rm -rf "$tmp"
+}
+trap cleanup EXIT
+mkdir "$tmp/ma" "$tmp/client" "$tmp/tls"
+chmod 0711 "$tmp" "$tmp/client" "$tmp/tls"
+# Trust a unique test-only CA, not an insecure TLS verification bypass.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=Managed-Pairing-CI-CA \
+  -addext basicConstraints=critical,CA:TRUE -keyout "$tmp/ca.key" -out "$tmp/tls/ca.crt" 2>/dev/null
+openssl req -new -newkey rsa:2048 -nodes -subj /CN=ma-pairing \
+  -keyout "$tmp/ma/server.key" -out "$tmp/server.csr" 2>/dev/null
+printf '%s\n' 'subjectAltName=DNS:ma-pairing' 'extendedKeyUsage=serverAuth' 'basicConstraints=CA:FALSE' > "$tmp/ext"
+openssl x509 -req -in "$tmp/server.csr" -CA "$tmp/tls/ca.crt" -CAkey "$tmp/ca.key" \
+  -CAcreateserial -days 1 -extfile "$tmp/ext" -out "$tmp/ma/server.crt" 2>/dev/null
+chmod 644 "$tmp/tls/ca.crt"
+# Seed only a new temporary MA instance's native webserver configuration.
+printf '%s\n' '{"core":{"webserver":{"domain":"webserver","values":{"bind_ip":"0.0.0.0","bind_port":8095,"enable_ssl":true,"ssl_certificate":"/data/server.crt","ssl_private_key":"/data/server.key"}}}}' > "$tmp/ma/settings.json"
+printf '%s\n' '{"WEB_AUTHENTICATION_PASSWORD":"synthetic-browser-only-ci"}' > "$tmp/client/options.json"
+chmod 600 "$tmp/client/options.json"
+docker network create --internal --subnet 172.30.32.0/24 "$net"
+start_ma() {
+  docker run -d --name "$ma" --network "$net" --ip 172.30.32.5 \
+    -e MA_MANAGED_PAIRING_ENABLED=1 -v "$tmp/ma:/data" ma-pairing:ci --safe-mode
+}
+start_client() {
+  docker run -d --name "$client" --network "$net" --ip 172.30.32.4 \
+    -e FF_OPEN_URL=about:blank -e SSL_CERT_FILE=/test-ca/ca.crt \
+    -v "$tmp/tls:/test-ca:ro" -v "$tmp/client:/data" ytmusic-auth-pilot:ci
+}
+phase() {
+  docker exec -i "$client" python3 - "$1" < integration/pairing_e2e.py
+}
+start_ma
+start_client
+phase connect
+docker stop -t 25 "$client" "$ma" >/dev/null
+docker rm "$client" "$ma" >/dev/null
+start_ma
+start_client
+phase restart
+phase revoke
+echo "Real MA TLS pairing, client/server restart persistence and native revocation passed."

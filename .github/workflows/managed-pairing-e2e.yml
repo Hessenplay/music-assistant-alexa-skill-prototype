@@ -1,0 +1,30 @@
+name: Managed Music Pairing E2E
+on:
+  push:
+    branches: [feature/ytmusic-pairing-e2e]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install 'aiohttp==3.13.3'
+      - name: Validate source and unit tests
+        run: |
+          python3 -m unittest discover -s music_assistant_alexa_patched/managed_pairing -v
+          python3 -m unittest discover -s youtube_music_auth/tests -v
+          python3 -m py_compile integration/pairing_e2e.py
+          bash -n integration/pairing-e2e.sh
+          node --check music_assistant_alexa_patched/managed_pairing/admin.js
+          node --check youtube_music_auth/setup/setup.js
+      - name: Build native MA pairing test image
+        run: docker build -f integration/Dockerfile.ma-pairing -t ma-pairing:ci .
+      - name: Build auth manager image
+        run: docker build -t ytmusic-auth-pilot:ci youtube_music_auth
+      - name: Isolated native TLS integration
+        run: bash integration/pairing-e2e.sh

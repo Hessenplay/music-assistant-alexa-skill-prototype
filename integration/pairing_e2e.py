@@ -1,0 +1,139 @@
+"""Run inside the actual auth-manager container against isolated native MA."""
+import json
+import os
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+BASE = "https://ma-pairing:8095"
+LOCAL = "http://127.0.0.1:5802"
+PREFIX = "/managed-music/v1"
+USERNAME = "ci-pairing-admin"
+PASSWORD = "synthetic-ma-admin-only-ci"
+CA = "/test-ca/ca.crt"
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def request(url, body=None, headers=None, *, trusted=True):
+    context = ssl.create_default_context(cafile=CA) if trusted else ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+                                         urllib.request.HTTPSHandler(context=context))
+    h = dict(headers or {})
+    if body is not None:
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers=h)
+    try:
+        with opener.open(req, timeout=8) as res:
+            raw = res.read(131073)
+            assert len(raw) <= 131072, "response too large"
+            return res.status, raw, dict(res.headers)
+    except urllib.error.HTTPError as error:
+        return error.code, b"", {}
+
+def data(url, body=None, headers=None):
+    code, raw, _ = request(url, body, headers)
+    assert code == 200, f"Unexpected response status {code} at {url}"
+    return json.loads(raw)
+
+def local(action=None, body=None):
+    return data(LOCAL + ("/pairing/" + action if action else "/status"), body,
+                {"Origin": LOCAL, "X-Managed-UI": "1"} if action else None)
+
+def wait_for(fn, message, seconds=100):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if result := fn():
+                return result
+        except (OSError, ValueError, AssertionError):
+            pass
+        time.sleep(2)
+    raise AssertionError(message)
+
+def ready():
+    wait_for(lambda: request(BASE + "/info")[0] == 200, "Native MA TLS server unavailable", 150)
+    wait_for(lambda: request(LOCAL + "/status")[0] == 200, "Client setup service unavailable")
+
+def login():
+    r = data(BASE + "/auth/login", {"provider_id": "builtin", "device_name": "CI pairing",
+            "credentials": {"username": USERNAME, "password": PASSWORD}})
+    assert r.get("success") is True and r["user"]["role"] == "admin"
+    return {"Authorization": "Bearer " + r["token"]}
+
+def health(state):
+    def check():
+        s = local()
+        if s["provider"]["state"] != state:
+            return False
+        assert s["playback_verified"] is False
+        assert s["authorization"] == "provider_cookie_required"
+        return s
+    return wait_for(check, "Client health did not transition to " + state, 150)
+
+def connect():
+    ready()
+    # Independently confirm that untrusted TLS fails; never use verify=False.
+    try:
+        request(BASE + "/info", trusted=False)
+    except urllib.error.URLError as e:
+        assert isinstance(e.reason, ssl.SSLCertVerificationError)
+    else:
+        raise AssertionError("Untrusted TLS certificate accepted")
+    code, raw, headers = request(BASE + PREFIX + "/admin")
+    assert code == 200 and b"ytmusic.status.read" in raw
+    assert headers.get("Cache-Control") == "no-store"
+    assert request(BASE + PREFIX + "/admin.js")[0] == 200
+    assert request(BASE + PREFIX + "/admin?code=anything")[0] == 403
+    setup = data(BASE + "/setup", {"username": USERNAME, "password": PASSWORD})
+    assert setup.get("success") is True
+    assert data(BASE + "/auth/logout", {}, {"Authorization": "Bearer " + setup["token"]})["success"]
+    admin = login()
+    try:
+        pending = local("start", {"origin": BASE})
+        assert pending["state"] == "pending" and pending["scope"] == "ytmusic.status.read"
+        payload = {"user_code": pending["user_code"], "confirm_scope": "ytmusic.status.read"}
+        assert request(BASE + PREFIX + "/approve", payload)[0] == 403
+        assert request(BASE + PREFIX + "/approve", {**payload, "confirm_scope": "players.control"}, admin)[0] == 403
+        assert data(BASE + PREFIX + "/approve", payload, admin)["state"] == "approved"
+        grant = wait_for(lambda: (v if (v := local("poll", {}))["state"] == "connected" else None),
+                         "Client did not redeem approved grant", 35)
+        assert grant["scope"] == "ytmusic.status.read"
+        assert "capability" not in grant and "device_secret" not in grant
+        s = health("not_loaded")
+        assert s["provider"]["instances"] == 0
+        assert s["pairing"]["state"] == "connected"
+    finally:
+        assert data(BASE + "/auth/logout", {}, admin)["success"]
+    print("Native admin sign-in, approval, verified TLS and status-only client connected.")
+
+def restart():
+    ready()
+    s = health("not_loaded")
+    assert s["pairing"]["state"] == "connected"
+    p = Path("/data/managed_pairing/grant.json")
+    assert p.stat().st_mode & 0o777 == 0o600
+    # Only synthetic CI grant; never print its contents.
+    grant = json.loads(p.read_text())
+    assert grant["grant_id"] == s["pairing"]["grant_id"]
+    assert request(BASE + "/auth/me", headers={"Authorization": "Bearer " + grant["capability"]})[0] == 401
+    print("Persisted client and server grant survived both container restarts; generic API rejected grant.")
+
+def revoke():
+    admin = login()
+    try:
+        grant_id = local()["pairing"]["grant_id"]
+        assert request(BASE + PREFIX + "/revoke", {"grant_id": grant_id})[0] == 403
+        assert data(BASE + PREFIX + "/revoke", {"grant_id": grant_id}, admin)["state"] == "revoked"
+        health("authorization_required")
+        assert local("disconnect", {}) == {"state": "not_connected"}
+        assert not Path("/data/managed_pairing/grant.json").exists()
+    finally:
+        assert data(BASE + "/auth/logout", {}, admin)["success"]
+    print("Remote revocation detected; local grant cleared.")
+
+{"connect": connect, "restart": restart, "revoke": revoke}[sys.argv[1]]()

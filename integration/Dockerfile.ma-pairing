@@ -1,0 +1,6 @@
+# CI-only image: official MA release with exactly the opt-in pairing patch.
+FROM ghcr.io/music-assistant/server:2.10.15
+COPY music_assistant_alexa_patched/managed_pairing /tmp/managed-pairing
+RUN set -eu; target="$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/music_assistant/controllers/webserver"; \
+    /app/venv/bin/python /tmp/managed-pairing/apply_binding.py "$target"; \
+    /app/venv/bin/python -m compileall -q -f "$target"; rm -rf /tmp/managed-pairing
