@@ -103,6 +103,20 @@ def health(state):
 
 def connect():
     ready()
+    # Check the real app option reader and scope; no global trust injection.
+    sys.path.insert(0, "/opt/ytmusic/setup")
+    from pairing_trust import load_trust, context_for
+    trust = load_trust()
+    assert trust[0] == DEVICE
+    assert context_for(DEVICE, trust).check_hostname
+    assert context_for(DEVICE, trust).verify_mode == ssl.CERT_REQUIRED
+    try:
+        context_for(BASE, trust)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Private CA accepted for another origin")
+    print("Explicit CA trust is limited to the configured device origin.", flush=True)
     # Independently confirm that untrusted TLS fails; never use verify=False.
     try:
         request(BASE + "/info", trusted=False)
