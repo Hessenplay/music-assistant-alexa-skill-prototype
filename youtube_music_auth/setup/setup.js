@@ -17,6 +17,54 @@ const originText = document.getElementById("ma-origin");
 const hint = document.getElementById("connection-hint");
 const openMA = document.getElementById("open-ma");
 let discovered = [];
+const pairOrigin = document.getElementById("pair-origin");
+const pairStart = document.getElementById("pair-start");
+const pairPoll = document.getElementById("pair-poll");
+const pairDisconnect = document.getElementById("pair-disconnect");
+const pairStatus = document.getElementById("pair-status");
+const pairCode = document.getElementById("pair-code");
+let pairBusy = false;
+let pairing = {state:"not_connected"};
+const pairStates = {not_connected:"Nicht verbunden",pending:"Administratorfreigabe erforderlich",connected:"Statuszugriff verbunden",expired:"Berechtigung abgelaufen",invalid_configuration:"Gültigen, bekannten HTTPS-Ursprung eingeben",pairing_not_supported:"Server unterstützt Pairing noch nicht",unreachable:"Pairing-Schnittstelle nicht erreichbar",invalid_response:"Ungültige Serverantwort",authorization_required:"Freigabe erforderlich",invalid_or_expired:"Code ungültig oder abgelaufen",disconnect_first:"Zuerst bestehende Verbindung trennen",slow_down:"Zu viele Anfragen"};
+function renderPairing(value) {
+  pairing = value;
+  pairStatus.textContent = pairStates[value.state] || "Pairing nicht verfügbar";
+  pairCode.textContent = value.state === "pending" ? "Bestätigungscode: " + value.user_code : value.grant_id ? "Berechtigungs-ID: " + value.grant_id : "";
+  if (value.origin && ["pending","connected","expired"].includes(value.state)) pairOrigin.value = value.origin;
+  const active = ["pending","connected","expired"].includes(value.state);
+  pairStart.disabled = pairBusy || active;
+  pairOrigin.disabled = pairBusy || active;
+  pairPoll.disabled = pairBusy || value.state !== "pending";
+  pairDisconnect.disabled = pairBusy || !active;
+}
+async function pairAction(action, body) {
+  if (pairBusy) return;
+  pairBusy = true;
+  renderPairing(pairing);
+  try {
+    const response = await fetch("/pairing/" + action, {
+      method:"POST", headers:{"Content-Type":"application/json","X-Managed-UI":"1"},
+      body:JSON.stringify(body),cache:"no-store",credentials:"omit"
+    });
+    if (!response.ok) throw new Error("pairing");
+    pairing = await response.json();
+  } catch {
+    // Preserve any pending/connected state so local disconnect is still available.
+    pairStatus.textContent = "Pairing-Anfrage fehlgeschlagen";
+  } finally {
+    pairBusy = false;
+    renderPairing(pairing);
+  }
+}
+pairStart.addEventListener("click", () => {
+  const origin = pairOrigin.value.trim();
+  if (window.confirm("Pairing ausschließlich mit deinem bekannten Music-Assistant-Server " + origin + " starten?")) pairAction("start", {origin});
+});
+pairPoll.addEventListener("click", () => pairAction("poll", {}));
+pairDisconnect.addEventListener("click", () => {
+  if (window.confirm("Lokale Berechtigung löschen? Die serverseitige Freigabe muss separat widerrufen werden.")) pairAction("disconnect", {});
+});
+setInterval(() => { if (!pairBusy && pairing.state === "pending") pairAction("poll", {}); }, 5000);
 function selectedOrigin() {
   const value = discovered[Number(chooser.value)]?.reported_https;
   if (!value) return null;
@@ -61,6 +109,7 @@ async function update() {
     const response = await fetch("/status", {cache: "no-store", credentials: "omit"});
     if (!response.ok) throw new Error("status");
     const result = await response.json();
+    if (!pairBusy && result.pairing) renderPairing(result.pairing);
     managed.textContent = result.stale ? "Statusdaten veraltet – Dienst prüfen" : (states[result.state] || "Unbekannt");
     recovery.textContent = result.stale ? "Keine aktuelle Statusprüfung verfügbar." : (actions[result.next_action] || "Status prüfen");
     events.replaceChildren();
